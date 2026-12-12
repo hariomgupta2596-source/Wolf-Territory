@@ -8,11 +8,94 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="icon" href="assets/brand/favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="assets/brand/wolf-mark.svg">
     <link rel="stylesheet" href="style.css">
-    <!-- Three.js 3D engine -->
+    <!-- Three.js 3D engine + asset loaders (glTF scenery / HDRI skies) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/RGBELoader.js" defer></script>
 </head>
 <body>
+
+    <!-- ═══════════ ICON SPRITE (assets/icons/wolf-icons.svg) ═══════════ -->
+    <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <symbol id="i-paw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="16.3" rx="4.6" ry="3.9"/><ellipse cx="5.3" cy="10.5" rx="2.1" ry="2.6"/><ellipse cx="18.7" cy="10.5" rx="2.1" ry="2.6"/><ellipse cx="9.1" cy="6.2" rx="1.95" ry="2.5"/><ellipse cx="14.9" cy="6.2" rx="1.95" ry="2.5"/>
+        </symbol>
+        <symbol id="i-wolf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5.1 2.4 8.1 7.7 12 5.6 15.9 7.7 18.9 2.4 17.4 9.4 19.5 12.8 17.3 18 14.3 21.2 12 22.7 9.8 21.2 6.8 18 4.5 12.8 6.6 9.4Z"/><path d="M9.3 12.5 10.9 13.2"/><path d="M14.7 12.5 13.1 13.2"/>
+        </symbol>
+        <symbol id="i-hunt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="7"/><path d="M12 2.2v4.6M12 17.2v4.6M2.2 12h4.6M17.2 12h4.6"/><circle cx="12" cy="12" r="1.5"/>
+        </symbol>
+        <symbol id="i-drink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.9c3.4 4.1 6 7.1 6 10.1a6 6 0 0 1-12 0c0-3 2.6-6 6-10.1Z"/>
+        </symbol>
+        <symbol id="i-rest" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3.4 3 20.6h18L12 3.4Z"/><path d="M12 11.4v9.2"/>
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20.4 14.7A8.6 8.6 0 0 1 9.3 3.6a8.6 8.6 0 1 0 11.1 11.1Z"/>
+        </symbol>
+        <symbol id="i-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5.2 21.4V3.2"/><path d="M5.2 4.6h12.6l-2.2 3.4 2.2 3.4H5.2"/>
+        </symbol>
+        <symbol id="i-energy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13.4 2.2 4.2 13.2h6.2L10.6 21.8 19.8 10.8h-6.2l-.2-8.6Z"/>
+        </symbol>
+        <symbol id="i-health" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20.6S3.4 15.3 3.4 9.4A4.9 4.9 0 0 1 12 6.5a4.9 4.9 0 0 1 8.6 2.9c0 5.9-8.6 11.2-8.6 11.2Z"/>
+        </symbol>
+        <symbol id="i-territory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.4 20 5.5v6.2c0 4.6-3.3 8.5-8 9.9-4.7-1.4-8-5.3-8-9.9V5.5l8-3.1Z"/><path d="m8.9 11.9 2.2 2.2 4-4.3"/>
+        </symbol>
+        <symbol id="i-radar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="2.4"/><path d="M12 9.6V4.4M14.4 12h5.2"/><circle cx="12" cy="12" r="7.4"/><circle cx="12" cy="12" r="10.4" stroke-opacity="0.45"/>
+        </symbol>
+        <symbol id="i-joystick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9.2"/><path d="M12 7.6v2.8M12 13.6v2.8M7.6 12h2.8M13.6 12h2.8"/><circle cx="12" cy="12" r="1.4"/>
+        </symbol>
+        <symbol id="i-deer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21.8v-6.3"/><path d="M12 15.5c2.8 0 5-2.2 5-5 0-1.4-.6-2.7-1.5-3.6"/><path d="M12 15.5c-2.8 0-5-2.2-5-5 0-1.4.6-2.7 1.5-3.6"/><path d="M8.5 4.5C7.1 3.7 6.3 2.5 6 1.3M8.5 4.5 10.4 5.9"/><path d="M15.5 4.5c1.4-.8 2.2-2 2.5-3.2M15.5 4.5 13.6 5.9"/>
+        </symbol>
+        <symbol id="i-rabbit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.4 9.5C8.6 6.9 8.2 4.5 8.6 3c.5-1.9 2.4-2 3 .2.5 1.9.4 4.1-.2 6.2"/><path d="M14.6 9.5c.8-2.6 1.2-5 .8-6.5-.5-1.9-2.4-2-3 .2-.5 1.9-.4 4.1.2 6.2"/><path d="M12 9.5a5.6 5.6 0 0 1 5.6 5.6c0 3.6-2.5 6.4-5.6 6.4s-5.6-2.8-5.6-6.4A5.6 5.6 0 0 1 12 9.5Z"/>
+        </symbol>
+        <symbol id="i-pine" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.4 6.6 10.3h3.2L5.4 17.1h13.2l-4.4-6.8h3.2L12 2.4Z"/><path d="M12 17.1v4.5"/>
+        </symbol>
+        <symbol id="i-mountain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1.8 19.4h20.4L14.9 6.4l-4.1 7.3-2.4-3.6-6.6 9.3Z"/>
+        </symbol>
+        <symbol id="i-river" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.4 8.4c2.4 0 2.4 2.6 4.8 2.6s2.4-2.6 4.8-2.6 2.4 2.6 4.8 2.6 2.4-2.6 4.8-2.6"/><path d="M2.4 15.4c2.4 0 2.4 2.6 4.8 2.6s2.4-2.6 4.8-2.6 2.4 2.6 4.8 2.6 2.4-2.6 4.8-2.6"/>
+        </symbol>
+        <symbol id="i-wind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.4 7.4h11.2a2.9 2.9 0 1 0-2.9-2.9"/><path d="M2.4 12.4h15.6a2.9 2.9 0 1 1-2.9 2.9"/><path d="M2.4 17.4h9.4"/>
+        </symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3.2" y="5" width="17.6" height="16" rx="2.6"/><path d="M3.2 10h17.6M8 2.8v4M16 2.8v4"/>
+        </symbol>
+        <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 2.8 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.7l-5.8 3 1.1-6.5-4.7-4.6 6.5-.9L12 2.8Z"/>
+        </symbol>
+        <symbol id="i-pounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 17 15 6m0 0H8m7 0v7"/><path d="M5 20h14"/>
+        </symbol>
+        <symbol id="i-crown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.2 18.5h17.6l1.2-10-5.4 4.1L12 5.2 7.4 12.6 2 8.5l1.2 10Z"/>
+        </symbol>
+        <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 8h12l1.2 12H4.8L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>
+        </symbol>
+        <symbol id="i-scroll" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8M8 13h8M8 17h5"/>
+        </symbol>
+        <symbol id="i-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/>
+        </symbol>
+    </svg>
 
     <!-- ═══════════ PRELOADER ═══════════ -->
     <div class="preloader" id="preloader">
@@ -34,7 +117,7 @@
     <!-- ═══════════ NAVBAR ═══════════ -->
     <nav class="navbar" id="navbar">
         <a href="#home" class="nav-brand">
-            <span class="nav-mark">🐺</span>
+            <img class="nav-logo" src="assets/brand/wolf-mark.svg" alt="Wolf Territory" width="42" height="42">
             <span class="nav-name">Wolf Territory</span>
         </a>
         <ul class="nav-links" id="navLinks">
@@ -42,9 +125,16 @@
             <li><a href="#explore" class="nav-link">Explore</a></li>
             <li><a href="#gameplay" class="nav-link">Gameplay</a></li>
             <li><a href="#play" class="nav-link">Play</a></li>
+            <li><a href="#gallery" class="nav-link">Gallery</a></li>
+            <li><a href="#sound" class="nav-link">Sound</a></li>
+            <li><a href="#learn" class="nav-link">Learn</a></li>
             <li><a href="#log" class="nav-link">Log</a></li>
         </ul>
         <div class="nav-right">
+            <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="false" title="Toggle ambient soundscape">
+                <svg class="icon" aria-hidden="true"><use href="#i-wind"/></svg>
+                <span class="sound-state" id="soundState">Sound Off</span>
+            </button>
             <a href="#play" class="nav-cta">▶ Play Now</a>
             <button class="nav-toggle" id="navToggle" aria-label="Toggle menu">
                 <span></span><span></span><span></span>
@@ -61,21 +151,21 @@
         <canvas class="hero-particles" id="heroParticles"></canvas>
 
         <div class="hero-content" id="heroContent">
-            <span class="hero-kicker">🌲 3D Open-World Wolf Simulation</span>
+            <span class="hero-kicker">🌲 3D Open-World Wolf Survival RPG</span>
             <h1 class="hero-title">
                 <span class="title-line">WOLF</span>
                 <span class="title-line accent">TERRITORY</span>
             </h1>
-            <p class="hero-sub">Roam misty valleys, hunt with your pack and howl beneath the aurora.
-                The northern wilderness is alive — scroll down and become the alpha.</p>
+            <p class="hero-sub">Roam misty valleys, hunt prey, battle rival Ironfang wolves and level up your
+                alpha under the aurora. The northern wilderness is alive — scroll down and claim your crown.</p>
             <div class="hero-actions">
                 <a href="#play" class="btn btn-primary">▶ Enter the Wild</a>
                 <a href="#explore" class="btn btn-ghost">Explore the Pack</a>
             </div>
             <div class="hero-badges">
-                <span>🕹️ Joystick + WASD</span>
-                <span>🌦️ Living Weather</span>
-                <span>🦌 Hunt · Drink · Rest</span>
+                <span>🕹️ Camera-Relative Joystick + WASD</span>
+                <span>⚔️ RPG Combat &amp; Leveling</span>
+                <span>📜 Quests · Satchel · Bosses</span>
             </div>
         </div>
 
@@ -234,19 +324,27 @@
                 </div>
                 <div class="ctrl">
                     <div class="keys"><kbd>E</kbd></div>
-                    <span>Hunt Prey</span>
+                    <span>Bite / Hunt</span>
+                </div>
+                <div class="ctrl">
+                    <div class="keys"><kbd>Q</kbd></div>
+                    <span>Shadow Pounce</span>
                 </div>
                 <div class="ctrl">
                     <div class="keys"><kbd>F</kbd></div>
-                    <span>Drink Water</span>
+                    <span>Drink / Forage</span>
                 </div>
                 <div class="ctrl">
                     <div class="keys"><kbd>R</kbd></div>
-                    <span>Rest</span>
+                    <span>Rest at Den</span>
                 </div>
                 <div class="ctrl">
                     <div class="keys"><kbd>M</kbd></div>
                     <span>Mark Land</span>
+                </div>
+                <div class="ctrl">
+                    <div class="keys"><kbd>1</kbd><kbd>2</kbd></div>
+                    <span>Use Venison / Herb</span>
                 </div>
                 <div class="ctrl">
                     <div class="keys"><kbd>🕹️</kbd></div>
@@ -267,41 +365,64 @@
 
         <div class="game-toolbar reveal">
             <div class="day-score">
-                <span class="chip">📅 Day <b id="dayNumber">01</b></span>
-                <span class="chip">⭐ <b id="scoreNumber">0</b> XP</span>
+                <span class="chip chip-level" title="Alpha Level & Rank">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-crown"/></svg>
+                    Lvl <b id="playerLevel">1</b> · <span id="playerRank">Lone Pup</span>
+                </span>
+                <span class="chip chip-xp">
+                    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-star"/></svg>
+                    <b id="scoreNumber">0</b>/<b id="xpNext">100</b> XP
+                    <span class="xp-mini-bar"><span id="xpBarFill"></span></span>
+                </span>
+                <span class="chip"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-calendar"/></svg>Day <b id="dayNumber">01</b></span>
+                <span class="chip chip-region"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-compass"/></svg><b id="regionName">Home Den</b></span>
             </div>
-            <div class="weather-box">
-                <span class="weather-icon" id="weatherIcon">☀️</span>
-                <span id="terrainName">Northern Ridge (Day)</span>
+            <div class="toolbar-right">
+                <div class="weather-box">
+                    <span class="weather-icon" id="weatherIcon">☀️</span>
+                    <span id="terrainName">Northern Ridge (Day)</span>
+                </div>
+                <button class="hd-toggle" id="hdToggle" type="button" aria-pressed="true" title="Toggle HD textures, glTF scenery and HDRI skies">
+                    <svg class="icon" aria-hidden="true"><use href="#i-pine"/></svg>
+                    <span id="hdState">HD World: On</span>
+                </button>
+                <button class="next-day" id="nextDayBtn">Advance Day ➜</button>
+                <button class="reset-save-btn" id="resetSaveBtn" type="button" title="Reset RPG progress">↺ Reset</button>
             </div>
-            <button class="next-day" id="nextDayBtn">Advance Day ➜</button>
         </div>
 
-        <div class="hud-row reveal">
+        <div class="hud-row hud-row-rpg reveal">
             <article class="metric-card">
                 <div class="metric-head">
-                    <span class="metric-label">Energy</span>
-                    <span class="metric-value" id="energyValue">100%</span>
+                    <span class="metric-label"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-health"/></svg>Health</span>
+                    <span class="metric-value" id="healthValue">100/100</span>
+                </div>
+                <div class="meter"><div class="meter-fill meter-health" id="healthMeter"></div></div>
+            </article>
+            <article class="metric-card">
+                <div class="metric-head">
+                    <span class="metric-label"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-energy"/></svg>Stamina</span>
+                    <span class="metric-value" id="energyValue">100/100</span>
                 </div>
                 <div class="meter"><div class="meter-fill meter-energy" id="energyMeter"></div></div>
             </article>
             <article class="metric-card">
                 <div class="metric-head">
-                    <span class="metric-label">Water</span>
+                    <span class="metric-label"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-drink"/></svg>Water</span>
                     <span class="metric-value" id="waterValue">85%</span>
                 </div>
                 <div class="meter"><div class="meter-fill meter-water" id="waterMeter"></div></div>
             </article>
             <article class="metric-card">
                 <div class="metric-head">
-                    <span class="metric-label">Health</span>
-                    <span class="metric-value" id="healthValue">100%</span>
+                    <span class="metric-label"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-hunt"/></svg>Satiety</span>
+                    <span class="metric-value" id="satietyValue">80%</span>
                 </div>
-                <div class="meter"><div class="meter-fill meter-health" id="healthMeter"></div></div>
+                <div class="meter"><div class="meter-fill meter-satiety" id="satietyMeter"></div></div>
             </article>
             <article class="metric-card">
                 <div class="metric-head">
-                    <span class="metric-label">Territory</span>
+                    <span class="metric-label"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-territory"/></svg>Territory</span>
                     <span class="metric-value" id="territoryValue">45%</span>
                 </div>
                 <div class="meter"><div class="meter-fill meter-territory" id="territoryMeter"></div></div>
@@ -312,6 +433,16 @@
             <!-- Three.js render target -->
             <div id="game3d"></div>
 
+            <!-- Floating 3D-projected combat & loot popups -->
+            <div class="floating-layer" id="floatingLayer" aria-hidden="true"></div>
+
+            <!-- Level-up / Quest celebration banner -->
+            <div class="rpg-banner" id="rpgBanner" hidden>
+                <span class="rpg-banner-kicker" id="rpgBannerKicker">ALPHA LEVEL UP</span>
+                <strong id="rpgBannerTitle">Level 2 · Pack Scout</strong>
+                <span id="rpgBannerSub">+1 Alpha Point earned — spend it below!</span>
+            </div>
+
             <!-- Live HUD -->
             <div class="hud-status" id="hudStatus">
                 <span>🏃 <strong id="speedHud">0.0</strong> km/h</span>
@@ -319,36 +450,77 @@
                 <span>🐺 <strong id="packHud">7</strong></span>
                 <span class="sep">|</span>
                 <span>🦌 <strong id="preyHud">0</strong> nearby</span>
+                <span class="buff-pill" id="buffBadge" hidden>🔥 Pack Fury</span>
             </div>
+
+            <!-- Active Quest Overlay -->
+            <div class="quest-hud" id="questHud">
+                <div class="quest-hud-head">
+                    <span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-scroll"/></svg> ACTIVE QUEST</span>
+                    <span class="quest-step" id="questHudProgress">0/2</span>
+                </div>
+                <div class="quest-hud-title" id="questHudTitle">First Blood</div>
+                <div class="quest-hud-desc" id="questHudDesc">Hunt 2 prey in the valley</div>
+            </div>
+
+            <!-- Target Lock Frame -->
+            <div class="target-frame" id="targetFrame" hidden>
+                <div class="target-top">
+                    <span class="target-name" id="targetName">Red Deer</span>
+                    <span class="target-badge" id="targetBadge">PREY</span>
+                </div>
+                <div class="target-bar"><span id="targetHpFill"></span></div>
+                <div class="target-meta" id="targetMeta">12m · Press E to Bite or Q to Pounce</div>
+            </div>
+
+            <!-- Contextual Interaction Prompt -->
+            <div class="context-prompt" id="contextPrompt" hidden>💧 Press F to Drink from Silver River</div>
 
             <!-- Survival radar -->
             <div class="minimap-card">
-                <div class="minimap-title">Survival Radar</div>
+                <div class="minimap-title"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-radar"/></svg>Survival Radar</div>
                 <canvas id="minimap" width="130" height="130"></canvas>
                 <div class="minimap-legend">
                     <span><i class="legend-dot player"></i>Wolf</span>
                     <span><i class="legend-dot pack"></i>Pack</span>
                     <span><i class="legend-dot prey"></i>Prey</span>
+                    <span><i class="legend-dot rival"></i>Rival</span>
                     <span><i class="legend-dot river"></i>River</span>
+                    <span><i class="legend-dot den"></i>Den</span>
                 </div>
             </div>
 
             <!-- Action quickbar -->
             <div class="action-quickbar">
-                <button class="quick-btn" id="howlBtn" title="Howl to Pack (Space)">
-                    <span class="btn-icon">🐺</span><span class="btn-label">Howl</span>
+                <button class="quick-btn" id="howlBtn" title="Rally Howl (Space) — Buffs pack fury">
+                    <kbd class="qkey">SPC</kbd>
+                    <svg class="btn-icon icon" aria-hidden="true"><use href="#i-wolf"/></svg><span class="btn-label">Howl</span>
+                    <span class="cd-overlay" id="cdHowl"></span>
                 </button>
-                <button class="quick-btn" id="huntBtn" title="Stalk &amp; Hunt Prey (E)">
-                    <span class="btn-icon">🥩</span><span class="btn-label">Hunt</span>
+                <button class="quick-btn" id="huntBtn" title="Feral Bite / Hunt (E)">
+                    <kbd class="qkey">E</kbd>
+                    <svg class="btn-icon icon" aria-hidden="true"><use href="#i-hunt"/></svg><span class="btn-label">Bite</span>
+                    <span class="cd-overlay" id="cdBite"></span>
                 </button>
-                <button class="quick-btn" id="drinkBtn" title="Drink Water (F)">
-                    <span class="btn-icon">💧</span><span class="btn-label">Drink</span>
+                <button class="quick-btn" id="pounceBtn" title="Shadow Pounce Lunge (Q)">
+                    <kbd class="qkey">Q</kbd>
+                    <svg class="btn-icon icon" aria-hidden="true"><use href="#i-pounce"/></svg><span class="btn-label">Pounce</span>
+                    <span class="cd-overlay" id="cdPounce"></span>
+                </button>
+                <button class="quick-btn" id="drinkBtn" title="Drink at River / Forage Herbs (F)">
+                    <kbd class="qkey">F</kbd>
+                    <svg class="btn-icon icon" aria-hidden="true"><use href="#i-drink"/></svg><span class="btn-label">Drink</span>
+                    <span class="cd-overlay" id="cdDrink"></span>
                 </button>
                 <button class="quick-btn" id="restBtn" title="Rest &amp; Recover (R)">
-                    <span class="btn-icon">⛺</span><span class="btn-label">Rest</span>
+                    <kbd class="qkey">R</kbd>
+                    <svg class="btn-icon icon" aria-hidden="true"><use href="#i-rest"/></svg><span class="btn-label">Rest</span>
+                    <span class="cd-overlay" id="cdRest"></span>
                 </button>
                 <button class="quick-btn" id="markBtn" title="Mark Territory (M)">
-                    <span class="btn-icon">🚩</span><span class="btn-label">Mark</span>
+                    <kbd class="qkey">M</kbd>
+                    <svg class="btn-icon icon" aria-hidden="true"><use href="#i-mark"/></svg><span class="btn-label">Mark</span>
+                    <span class="cd-overlay" id="cdMark"></span>
                 </button>
             </div>
 
@@ -357,11 +529,127 @@
                 <div class="joystick-base" id="joystickBase">
                     <div class="joystick-knob" id="joystickKnob"></div>
                 </div>
-                <div class="joystick-label">Move</div>
+                <div class="joystick-label"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-joystick"/></svg>Move · Edge Sprint</div>
+            </div>
+        </div>
+
+        <!-- ═══════════ RPG COMMAND DECK ═══════════ -->
+        <div class="rpg-deck reveal" id="rpgDeck">
+            <article class="rpg-panel">
+                <div class="rpg-panel-head">
+                    <h3><svg class="icon icon-sm" aria-hidden="true"><use href="#i-crown"/></svg> Alpha Attributes</h3>
+                    <span class="alpha-pts" id="statPointsBadge">0 Pts</span>
+                </div>
+                <div class="attr-list" id="attrList">
+                    <div class="attr-row">
+                        <div><b>Fang &amp; Claw</b><span>+6 Bite DMG &amp; +3% Crit</span></div>
+                        <div class="attr-ctrl"><strong id="attrStr">1</strong><button class="attr-up" data-stat="str" type="button" title="Upgrade Strength">+</button></div>
+                    </div>
+                    <div class="attr-row">
+                        <div><b>Windstride</b><span>+1.2 Speed &amp; +4% Dodge</span></div>
+                        <div class="attr-ctrl"><strong id="attrAgi">1</strong><button class="attr-up" data-stat="agi" type="button" title="Upgrade Agility">+</button></div>
+                    </div>
+                    <div class="attr-row">
+                        <div><b>Wild Vigor</b><span>+15 Max HP &amp; Regen</span></div>
+                        <div class="attr-ctrl"><strong id="attrVit">1</strong><button class="attr-up" data-stat="vit" type="button" title="Upgrade Vitality">+</button></div>
+                    </div>
+                    <div class="attr-row">
+                        <div><b>Pack Bond</b><span>+15 Stamina &amp; Pack Fury</span></div>
+                        <div class="attr-ctrl"><strong id="attrLead">1</strong><button class="attr-up" data-stat="lead" type="button" title="Upgrade Leadership">+</button></div>
+                    </div>
+                </div>
+                <div class="derived-stats" id="derivedStats">Bite 24 · Crit 10% · Speed 12 · Pack +20%</div>
+            </article>
+
+            <article class="rpg-panel">
+                <div class="rpg-panel-head">
+                    <h3><svg class="icon icon-sm" aria-hidden="true"><use href="#i-bag"/></svg> Pack Satchel</h3>
+                    <span class="satchel-hint">Hotkeys: 1–4</span>
+                </div>
+                <div class="satchel-grid" id="satchelGrid"></div>
+            </article>
+
+            <article class="rpg-panel">
+                <div class="rpg-panel-head">
+                    <h3><svg class="icon icon-sm" aria-hidden="true"><use href="#i-scroll"/></svg> Quests &amp; Landmarks</h3>
+                    <span class="satchel-hint" id="landmarkCounter">1 / 6 Discovered</span>
+                </div>
+                <div class="quest-list" id="questList"></div>
+                <div class="landmark-pills" id="landmarkPills"></div>
+            </article>
+        </div>
+    </section>
+    <!-- ═══════════ SOUNDSCAPE ═══════════ -->
+    <section class="section sound-section" id="sound">
+        <div class="section-head reveal">
+            <span class="kicker">Real Field Recordings</span>
+            <h2>Valley <span class="accent">Soundscape</span></h2>
+            <p class="section-sub">Free, openly-licensed recordings from the northern wild. Layer them into your
+                own mix, or call the pack with a howl captured in the field.</p>
+            <div class="head-underline"></div>
+        </div>
+
+        <div class="sound-layout">
+            <div class="mixer-card reveal-left">
+                <div class="mixer-head">
+                    <h3><svg class="icon" aria-hidden="true"><use href="#i-wind"/></svg>Ambience Mixer</h3>
+                    <button class="mixer-master" id="mixerMaster" type="button" aria-pressed="false">
+                        <span class="dot"></span><span id="mixerMasterLabel">Start Sound</span>
+                    </button>
+                </div>
+                <div class="mixer-layers" id="mixerLayers"></div>
+                <p class="mixer-hint">Each layer streams only when you raise it — nothing downloads until you listen.</p>
+            </div>
+
+            <div class="howl-card reveal-right">
+                <h3><svg class="icon" aria-hidden="true"><use href="#i-wolf"/></svg>Howl Board</h3>
+                <p class="howl-sub">Vocalisations recorded in the field. Click any card to play it.</p>
+                <div class="howl-grid" id="howlGrid"></div>
             </div>
         </div>
     </section>
-<!-- ═══════════ LOG ══════════ -->
+
+    <!-- ═══════════ GALLERY ═══════════ -->
+    <section class="section gallery-section" id="gallery">
+        <div class="section-head reveal">
+            <span class="kicker">From the Archive</span>
+            <h2>Wildlife <span class="accent">Gallery</span></h2>
+            <p class="section-sub">Photographs of the wolves, the animals they hunt and the wilderness they
+                patrol. Click any frame to open the viewer.</p>
+            <div class="head-underline"></div>
+        </div>
+
+        <div class="gallery-filters reveal" id="galleryFilters"></div>
+        <div class="gallery-grid" id="galleryGrid"></div>
+        <p class="gallery-more reveal">
+            <button class="btn btn-ghost" id="galleryMore" type="button">Show More Photographs</button>
+        </p>
+    </section>
+
+    <!-- ═══════════ FILMS ═══════════ -->
+    <section class="section films-section" id="films">
+        <div class="section-head reveal">
+            <span class="kicker">B-Roll Library</span>
+            <h2>Wilderness <span class="accent">in Motion</span></h2>
+            <p class="section-sub">Free stock footage of the taiga, the aurora and the animals that share the
+                valley. Click a card to play it in the viewer.</p>
+            <div class="head-underline"></div>
+        </div>
+        <div class="film-grid" id="filmGrid"></div>
+    </section>
+
+    <!-- ═══════════ LEARN ═══════════ -->
+    <section class="section learn-section" id="learn">
+        <div class="section-head reveal">
+            <span class="kicker">Field Guide</span>
+            <h2>Everything About <span class="accent">Wolves</span></h2>
+            <p class="section-sub">Range maps, skull anatomy and the family tree — reference material for the
+                curious alpha. Select a topic to open it.</p>
+            <div class="head-underline"></div>
+        </div>
+        <div class="learn-list" id="learnList"></div>
+    </section>
+
     <section class="section log-section" id="log">
         <div class="section-head reveal">
             <span class="kicker">Field Notes</span>
@@ -394,7 +682,7 @@
     <footer class="footer">
         <div class="footer-grid">
             <div class="footer-brand">
-                <span class="nav-mark"></span>
+                <img class="nav-logo footer-logo" src="assets/brand/wolf-mark.svg" alt="Wolf Territory" width="44" height="44">
                 <h3>Wolf Territory</h3>
                 <p>An animated, scrollable 3D wolf adventure built with vanilla JavaScript and Three.js — no
                     build tools, no dependencies beyond the engine.</p>
@@ -405,6 +693,10 @@
                 <a href="#explore">The Pack</a>
                 <a href="#gameplay">Gameplay</a>
                 <a href="#play">Play</a>
+                <a href="#gallery">Gallery</a>
+                <a href="#sound">Soundscape</a>
+                <a href="#films">Films</a>
+                <a href="#learn">Field Guide</a>
             </div>
             <div class="footer-col">
                 <h4>Controls</h4>
@@ -421,11 +713,34 @@
         </div>
         <div class="footer-bottom">
             <p>© <span id="year">2026</span> Wolf Territory — wild adventures, endless ridges.</p>
-            <p>Built with 🐾 Three.js</p>
+            <p>Built with <svg class="icon icon-sm" aria-hidden="true"><use href="#i-paw"/></svg> Three.js · photography, audio &amp;
+                textures from <a href="assets/CREDITS.md">the asset library</a></p>
         </div>
     </footer>
 
     <button class="to-top" id="toTop" aria-label="Back to top">↑</button>
+
+    <!-- ═══════════ MEDIA VIEWER (photo lightbox + film player) ═══════════ -->
+    <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Media viewer" hidden>
+        <div class="viewer-backdrop" id="viewerBackdrop"></div>
+        <button class="viewer-close" id="viewerClose" type="button" aria-label="Close viewer"></button>
+        <button class="viewer-nav viewer-prev" id="viewerPrev" type="button" aria-label="Previous item">‹</button>
+        <button class="viewer-nav viewer-next" id="viewerNext" type="button" aria-label="Next item">›</button>
+        <figure class="viewer-stage">
+            <img class="viewer-image" id="viewerImage" alt="">
+            <video class="viewer-video" id="viewerVideo" controls playsinline preload="metadata" hidden></video>
+            <figcaption class="viewer-caption">
+                <strong id="viewerTitle"></strong>
+                <span id="viewerCredit"></span>
+            </figcaption>
+        </figure>
+    </div>
+
+    <!-- Asset loading toast -->
+    <div class="asset-toast" id="assetToast" hidden>
+        <span class="asset-spinner" aria-hidden="true"></span>
+        <span id="assetToastText">Loading HD world…</span>
+    </div>
 
     <script src="script.js"></script>
 </body>

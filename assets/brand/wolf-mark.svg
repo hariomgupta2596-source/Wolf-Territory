@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Wolf Territory wolf head mark">
+  <defs>
+    <linearGradient id="wtGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7e2b0"/>
+      <stop offset="0.55" stop-color="#f5d796"/>
+      <stop offset="1" stop-color="#d9a34a"/>
+    </linearGradient>
+    <linearGradient id="wtDisc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16261a"/>
+      <stop offset="1" stop-color="#080d09"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Backing disc -->
+  <circle cx="32" cy="32" r="32" fill="url(#wtDisc)"/>
+  <circle cx="32" cy="32" r="30.5" fill="none" stroke="#f5d796" stroke-opacity="0.28" stroke-width="1.2"/>
+
+  <!-- Wolf head: two ears, angular cheeks, tapering muzzle -->
+  <path fill="url(#wtGold)"
+        d="M13.5 6.5
+           L21.5 20.5
+           L32 15
+           L42.5 20.5
+           L50.5 6.5
+           L46.5 25
+           L52 34
+           L46 48
+           L38 56.5
+           L32 60.5
+           L26 56.5
+           L18 48
+           L12 34
+           L17.5 25
+           Z"/>
+
+  <!-- Eyes -->
+  <path fill="#0a110b" d="M21.6 32.4 L28.2 30.2 L26.1 36.6 Z"/>
+  <path fill="#0a110b" d="M42.4 32.4 L35.8 30.2 L37.9 36.6 Z"/>
+
+  <!-- Nose -->
+  <path fill="#0a110b" d="M32 50.4 L36.6 53.6 L32 57.4 L27.4 53.6 Z"/>
+
+  <!-- Muzzle crease -->
+  <path fill="none" stroke="#0a110b" stroke-opacity="0.55" stroke-width="1.1"
+        d="M32 57.4 L32 48.6"/>
+</svg>
