@@ -1,0 +1,836 @@
+import { ITEMS_META, WORLD_RADIUS, riverXAt } from "../mechanic/worldData.js";
+
+const SETTINGS_KEY = "wolf_territory_settings_v2";
+
+export class HudUI {
+  constructor(mechanic, renderer, audio, archive) {
+    this.mechanic = mechanic;
+    this.renderer = renderer;
+    this.audio = audio;
+    this.archive = archive;
+
+    this.settings = this._loadSettings();
+    this._applySettings();
+
+    this.activeDenRail = "wolf"; // wolf | quests | modes
+    this.activeDenSubtab = "customize"; // customize | attributes | skills
+    this.activeRpgTab = "attrs"; // attrs | skills | satchel | quests | log
+    this.rpgOpen = false;
+    this.settingsOpen = false;
+
+    this._keys = { forward: false, backward: false, left: false, right: false, sprint: false };
+    this._joy = { x: 0, y: 0, active: false, pointerId: null };
+
+    this._cacheElements();
+    this._bindEvents();
+    this._renderAll(this.mechanic.getState());
+  }
+
+  _loadSettings() {
+    const defaults = {
+      reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches || false,
+      haptics: true,
+      hdWorld: true,
+      soundEnabled: true,
+      volume: 0.7,
+      cameraSensitivity: 1.0,
+    };
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;
+    } catch {
+      return defaults;
+    }
+  }
+
+  _saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+    } catch {
+      // Ignore
+    }
+  }
+
+  _applySettings() {
+    document.body.classList.toggle("reduced-motion", !!this.settings.reducedMotion);
+    this.renderer.setReducedMotion(!!this.settings.reducedMotion);
+    this.renderer.setHapticsEnabled(!!this.settings.haptics);
+    this.renderer.setCameraSensitivity(this.settings.cameraSensitivity);
+    this.renderer.setHdWorld(!!this.settings.hdWorld);
+    this.audio.setEnabled(!!this.settings.soundEnabled);
+    this.audio.setVolume(this.settings.volume);
+  }
+
+  _cacheElements() {
+    this.el = {
+      titleScreen: document.getElementById("title-screen"),
+      denScreen: document.getElementById("den-screen"),
+      hudLayer: document.getElementById("hud-layer"),
+      pauseModal: document.getElementById("pause-modal"),
+      rpgDrawer: document.getElementById("rpg-drawer"),
+      rpgBody: document.getElementById("rpg-body"),
+      floatLayer: document.getElementById("floating-layer"),
+      toastStack: document.getElementById("toast-stack"),
+      contextPrompt: document.getElementById("context-prompt"),
+      // Den elements
+      denPortrait: document.getElementById("den-portrait-img"),
+      denLvl: document.getElementById("den-lvl"),
+      denCp: document.getElementById("den-cp"),
+      denXpFill: document.getElementById("den-xp-fill"),
+      denCoins: document.getElementById("den-coins"),
+      denGems: document.getElementById("den-gems"),
+      denShards: document.getElementById("den-shards"),
+      denDynamicRight: document.getElementById("den-dynamic-right"),
+      denWolfInput: document.getElementById("den-wolf-name"),
+      denBreedTitle: document.getElementById("den-breed-title"),
+      denBreedFrame: document.getElementById("den-breed-portrait"),
+      denBreedDesc: document.getElementById("den-breed-desc"),
+      denBreedBonus: document.getElementById("den-breed-bonus"),
+      denCustomizePanel: document.getElementById("den-panel-customize"),
+      denUpgradePanel: document.getElementById("den-panel-upgrade"),
+      denQuestsPanel: document.getElementById("den-panel-quests"),
+      denModesPanel: document.getElementById("den-panel-modes"),
+      // HUD top-left
+      hudPortrait: document.getElementById("hud-portrait-img"),
+      hudLvl: document.getElementById("hud-level"),
+      hudCp: document.getElementById("hud-cp"),
+      hudNameLine: document.getElementById("hud-name-line"),
+      hudHpFill: document.getElementById("bar-hp"),
+      hudHpVal: document.getElementById("val-hp"),
+      hudXpFill: document.getElementById("bar-xp"),
+      hudXpVal: document.getElementById("val-xp"),
+      hudWaterFill: document.getElementById("bar-water"),
+      hudSatFill: document.getElementById("bar-satiety"),
+      furyBadge: document.getElementById("fury-badge"),
+      // HUD top-center
+      domBar: document.getElementById("domination-scoreboard"),
+      domBlue: document.getElementById("dom-blue-score"),
+      domRed: document.getElementById("dom-red-score"),
+      domBeaconsRow: document.getElementById("dom-beacons-row"),
+      targetFrame: document.getElementById("target-frame"),
+      targetName: document.getElementById("target-name"),
+      targetFill: document.getElementById("target-hp-fill"),
+      targetHpText: document.getElementById("target-hp-text"),
+      targetAlert: document.getElementById("target-telegraph"),
+      // HUD top-right
+      hudCoins: document.getElementById("hud-coins"),
+      hudGems: document.getElementById("hud-gems"),
+      hudShards: document.getElementById("hud-shards"),
+      hudRegion: document.getElementById("hud-region"),
+      hudModeTag: document.getElementById("hud-mode-tag"),
+      minimap: document.getElementById("minimap-canvas"),
+      // Controls & Quickbar
+      joyBase: document.getElementById("joystick-base"),
+      joyKnob: document.getElementById("joystick-knob"),
+      btnClaw: document.getElementById("act-claw"),
+      btnFrost: document.getElementById("act-frost"),
+      btnTotem: document.getElementById("act-totem"),
+      btnThunder: document.getElementById("act-thunder"),
+      btnDash: document.getElementById("act-dash"),
+      dashChargesBadge: document.getElementById("dash-charges-badge"),
+      btnHowl: document.getElementById("act-howl"),
+      btnMark: document.getElementById("dock-mark"),
+      btnRest: document.getElementById("dock-rest"),
+      // Settings
+      chkReducedMotion: document.getElementById("opt-reduced-motion"),
+      chkHaptics: document.getElementById("opt-haptics"),
+      chkHdWorld: document.getElementById("opt-hd-world"),
+      chkSound: document.getElementById("opt-sound"),
+      rngVolume: document.getElementById("opt-volume"),
+      rngSensitivity: document.getElementById("opt-sensitivity"),
+    };
+  }
+
+  _bindEvents() {
+    // Title screen buttons
+    document.getElementById("btn-play-game")?.addEventListener("click", () => this.mechanic.openDen());
+    document.getElementById("btn-quick-hunt")?.addEventListener("click", () => this.mechanic.startGame("coop"));
+    document.getElementById("btn-title-guide")?.addEventListener("click", () => this.archive.open("lore"));
+    document.getElementById("btn-title-settings")?.addEventListener("click", () => this.openSettingsModal());
+
+    // Den navigation & controls
+    document.getElementById("btn-den-play")?.addEventListener("click", () => this.mechanic.startGame());
+    document.getElementById("btn-prev-breed")?.addEventListener("click", () => this.mechanic.cycleBreed(-1));
+    document.getElementById("btn-next-breed")?.addEventListener("click", () => this.mechanic.cycleBreed(1));
+
+    this.el.denWolfInput?.addEventListener("input", (e) => {
+      this.mechanic.setWolfProfile({ name: e.target.value });
+    });
+
+    document.querySelectorAll("[data-gender]").forEach((btn) => {
+      btn.addEventListener("click", () => this.mechanic.setWolfProfile({ gender: btn.dataset.gender }));
+    });
+
+    document.querySelectorAll("[data-den-rail]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rail = btn.dataset.denRail;
+        if (rail === "archive") {
+          this.archive.open("gallery");
+          return;
+        }
+        if (rail === "settings") {
+          this.openSettingsModal();
+          return;
+        }
+        this.activeDenRail = rail;
+        this._renderDen(this.mechanic.getState());
+      });
+    });
+
+    document.querySelectorAll("[data-den-subtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.activeDenSubtab = btn.dataset.denSubtab;
+        this._renderDen(this.mechanic.getState());
+      });
+    });
+
+    document.querySelectorAll("[data-select-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.mechanic.setGameMode(btn.dataset.selectMode);
+        this.mechanic.startGame(btn.dataset.selectMode);
+      });
+    });
+
+    // HUD top & dock controls
+    document.getElementById("btn-open-den")?.addEventListener("click", () => this.mechanic.openDen());
+    document.getElementById("btn-open-pause")?.addEventListener("click", () => {
+      this.mechanic.pauseGame();
+      this.openSettingsModal();
+    });
+    document.getElementById("btn-resume-game")?.addEventListener("click", () => {
+      this.closeSettingsModal();
+      if (this.mechanic.getState().screen === "play") this.mechanic.resumeGame();
+    });
+    document.getElementById("btn-reset-save")?.addEventListener("click", () => {
+      this.closeSettingsModal();
+      this.mechanic.resetSave();
+      this.showToast("Started fresh pack progression.", "info");
+    });
+
+    document.getElementById("btn-hud-quests")?.addEventListener("click", () => {
+      this.activeRpgTab = "quests";
+      this.toggleRpgDrawer(true);
+    });
+    document.getElementById("dock-attrs")?.addEventListener("click", () => {
+      this.activeRpgTab = "attrs";
+      this.toggleRpgDrawer(true);
+    });
+    document.getElementById("dock-skills")?.addEventListener("click", () => {
+      this.activeRpgTab = "skills";
+      this.toggleRpgDrawer(true);
+    });
+    document.getElementById("dock-satchel")?.addEventListener("click", () => {
+      this.activeRpgTab = "satchel";
+      this.toggleRpgDrawer(true);
+    });
+    document.getElementById("dock-log")?.addEventListener("click", () => {
+      this.activeRpgTab = "log";
+      this.toggleRpgDrawer(true);
+    });
+    document.getElementById("dock-archive")?.addEventListener("click", () => this.archive.open());
+    document.getElementById("dock-dawn")?.addEventListener("click", () => this.mechanic.advanceDay());
+    document.getElementById("btn-close-rpg")?.addEventListener("click", () => this.toggleRpgDrawer(false));
+
+    this.el.rpgDrawer?.querySelectorAll("[data-rpg-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.activeRpgTab = btn.dataset.rpgTab;
+        this._renderRpgDrawer(this.mechanic.getState());
+      });
+    });
+
+    // Combat radial wheel + Howl + Dock actions
+    this.el.btnClaw?.addEventListener("click", () => this.mechanic.triggerBite());
+    this.el.btnFrost?.addEventListener("click", () => this.mechanic.triggerPounce());
+    this.el.btnTotem?.addEventListener("click", () => this.mechanic.triggerDrinkOrForage());
+    this.el.btnThunder?.addEventListener("click", () => this.mechanic.triggerThunderStrike());
+    this.el.btnDash?.addEventListener("click", () => this.mechanic.triggerDodge());
+    this.el.btnHowl?.addEventListener("click", () => this.mechanic.triggerHowl());
+    this.el.btnMark?.addEventListener("click", () => this.mechanic.triggerMark());
+    this.el.btnRest?.addEventListener("click", () => this.mechanic.triggerRest());
+    this.el.contextPrompt?.addEventListener("click", () => this.mechanic.triggerDrinkOrForage());
+
+    // Settings inputs
+    this._syncSettingsControls();
+    this.el.chkReducedMotion?.addEventListener("change", (e) => {
+      this.settings.reducedMotion = e.target.checked;
+      this._applySettings();
+      this._saveSettings();
+    });
+    this.el.chkHaptics?.addEventListener("change", (e) => {
+      this.settings.haptics = e.target.checked;
+      this._applySettings();
+      this._saveSettings();
+    });
+    this.el.chkHdWorld?.addEventListener("change", (e) => {
+      this.settings.hdWorld = e.target.checked;
+      this._applySettings();
+      this._saveSettings();
+    });
+    this.el.chkSound?.addEventListener("change", (e) => {
+      this.settings.soundEnabled = e.target.checked;
+      this._applySettings();
+      this._saveSettings();
+    });
+    this.el.rngVolume?.addEventListener("input", (e) => {
+      this.settings.volume = parseFloat(e.target.value);
+      this._applySettings();
+      this._saveSettings();
+    });
+    this.el.rngSensitivity?.addEventListener("input", (e) => {
+      this.settings.cameraSensitivity = parseFloat(e.target.value);
+      this._applySettings();
+      this._saveSettings();
+    });
+
+    this._bindKeyboard();
+    this._bindJoystick();
+
+    this.mechanic.on("stateChanged", (st) => this._renderAll(st));
+    this.mechanic.on("levelUp", (ev) => this.showToast(`LVL ${ev.level} (${ev.rank})! CP ${ev.cp}`, "gold"));
+    this.mechanic.on("questCompleted", (ev) => this.showToast(`Quest Complete: ${ev.title} (+${ev.coins} Coins)`, "gold"));
+    this.mechanic.on("landmarkDiscovered", (ev) => this.showToast(`Discovered ${ev.name} (+${ev.xp} XP)`, "teal"));
+    this.mechanic.on("beaconCaptured", (ev) => this.showToast(`Captured ${ev.name}!`, "teal"));
+    this.mechanic.on("dominationFinished", (ev) =>
+      this.showToast(ev.winner === "blue" ? "VICTORY: Alpha Pack Controls the Arena!" : "DEFEAT: Crimson Pack Claimed Arena", ev.winner === "blue" ? "gold" : "info")
+    );
+    this.mechanic.on("attackEvaded", () => this.showToast("Evaded Strike!", "info"));
+  }
+
+  _syncSettingsControls() {
+    if (this.el.chkReducedMotion) this.el.chkReducedMotion.checked = !!this.settings.reducedMotion;
+    if (this.el.chkHaptics) this.el.chkHaptics.checked = !!this.settings.haptics;
+    if (this.el.chkHdWorld) this.el.chkHdWorld.checked = !!this.settings.hdWorld;
+    if (this.el.chkSound) this.el.chkSound.checked = !!this.settings.soundEnabled;
+    if (this.el.rngVolume) this.el.rngVolume.value = String(this.settings.volume);
+    if (this.el.rngSensitivity) this.el.rngSensitivity.value = String(this.settings.cameraSensitivity);
+  }
+
+  openSettingsModal() {
+    this.settingsOpen = true;
+    this._syncSettingsControls();
+    this.el.pauseModal?.classList.remove("hidden");
+  }
+
+  closeSettingsModal() {
+    this.settingsOpen = false;
+    this.el.pauseModal?.classList.add("hidden");
+  }
+
+  toggleRpgDrawer(force) {
+    this.rpgOpen = typeof force === "boolean" ? force : !this.rpgOpen;
+    this.el.rpgDrawer?.classList.toggle("open", this.rpgOpen);
+    if (this.rpgOpen) this._renderRpgDrawer(this.mechanic.getState());
+  }
+
+  _pushMovementToMechanic() {
+    const keysForward = (this._keys.forward ? 1 : 0) - (this._keys.backward ? 1 : 0);
+    const keysRight = (this._keys.right ? 1 : 0) - (this._keys.left ? 1 : 0);
+    this.mechanic.setMovementInput({
+      joyX: this._joy.x,
+      joyY: this._joy.y,
+      keysForward,
+      keysRight,
+      sprint: this._keys.sprint,
+      cameraYaw: this.renderer.getCameraYaw(),
+    });
+  }
+
+  syncCameraYawToMechanic() {
+    this.mechanic.setMovementInput({ cameraYaw: this.renderer.getCameraYaw() });
+  }
+
+  _bindKeyboard() {
+    const handleKey = (e, down) => {
+      if (e.target && ["INPUT", "TEXTAREA"].includes(e.target.tagName)) return;
+      const code = e.code;
+      let changed = false;
+
+      if (code === "KeyW" || code === "ArrowUp") {
+        this._keys.forward = down;
+        changed = true;
+      } else if (code === "KeyS" || code === "ArrowDown") {
+        this._keys.backward = down;
+        changed = true;
+      } else if (code === "KeyD" || code === "ArrowRight") {
+        this._keys.right = down;
+        changed = true;
+      } else if (code === "KeyA" || code === "ArrowLeft") {
+        this._keys.left = down;
+        changed = true;
+      } else if (code === "ShiftLeft" || code === "ShiftRight") {
+        this._keys.sprint = down;
+        changed = true;
+      }
+
+      if (changed) this._pushMovementToMechanic();
+      if (!down || e.repeat) return;
+
+      if (code === "KeyF") this.mechanic.triggerBite();
+      else if (code === "KeyQ" || code === "Digit1") this.mechanic.triggerPounce();
+      else if (code === "KeyE" || code === "Digit2") this.mechanic.triggerDrinkOrForage();
+      else if (code === "KeyR" || code === "Digit3") this.mechanic.triggerThunderStrike();
+      else if (code === "Space" || code === "KeyC") {
+        e.preventDefault();
+        this.mechanic.triggerDodge();
+      } else if (code === "KeyH") this.mechanic.triggerHowl();
+      else if (code === "KeyT") this.mechanic.triggerMark();
+      else if (code === "Tab") {
+        e.preventDefault();
+        this.toggleRpgDrawer();
+      } else if (code === "Escape" || code === "KeyP") {
+        const st = this.mechanic.getState();
+        if (st.screen !== "play") return;
+        if (this.settingsOpen || st.paused) {
+          this.closeSettingsModal();
+          this.mechanic.resumeGame();
+        } else {
+          this.mechanic.pauseGame();
+          this.openSettingsModal();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", (e) => handleKey(e, true));
+    window.addEventListener("keyup", (e) => handleKey(e, false));
+    window.addEventListener("blur", () => {
+      this._keys = { forward: false, backward: false, left: false, right: false, sprint: false };
+      this._resetJoystick();
+      this._pushMovementToMechanic();
+    });
+  }
+
+  _resetJoystick() {
+    this._joy = { x: 0, y: 0, active: false, pointerId: null };
+    if (this.el.joyKnob) this.el.joyKnob.style.transform = "translate(-50%, -50%)";
+  }
+
+  _bindJoystick() {
+    const base = this.el.joyBase;
+    const knob = this.el.joyKnob;
+    if (!base || !knob) return;
+    const maxDist = 42;
+    const updateFromPointer = (clientX, clientY) => {
+      const rect = base.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const len = Math.hypot(dx, dy);
+      if (len > maxDist) {
+        dx = (dx / len) * maxDist;
+        dy = (dy / len) * maxDist;
+      }
+      knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      this._joy.x = dx / maxDist;
+      this._joy.y = -dy / maxDist;
+      this._pushMovementToMechanic();
+    };
+
+    base.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this._joy.active = true;
+      this._joy.pointerId = e.pointerId;
+      base.setPointerCapture?.(e.pointerId);
+      updateFromPointer(e.clientX, e.clientY);
+    });
+    base.addEventListener("pointermove", (e) => {
+      if (!this._joy.active || e.pointerId !== this._joy.pointerId) return;
+      updateFromPointer(e.clientX, e.clientY);
+    });
+    const release = (e) => {
+      if (this._joy.pointerId !== null && e.pointerId !== undefined && e.pointerId !== this._joy.pointerId) return;
+      this._resetJoystick();
+      this._pushMovementToMechanic();
+    };
+    base.addEventListener("pointerup", release);
+    base.addEventListener("pointercancel", release);
+  }
+
+  spawnFloatingText({ x, y, text, tone }) {
+    if (!this.el.floatLayer) return;
+    const node = document.createElement("div");
+    node.className = `float-text float-${tone || "damage"}`;
+    node.textContent = text;
+    node.style.left = `${Math.round(x)}px`;
+    node.style.top = `${Math.round(y)}px`;
+    this.el.floatLayer.appendChild(node);
+    setTimeout(() => node.remove(), 950);
+  }
+
+  showToast(message, tone = "info") {
+    if (!this.el.toastStack) return;
+    const toast = document.createElement("div");
+    toast.className = `hud-toast toast-${tone}`;
+    toast.textContent = message;
+    this.el.toastStack.appendChild(toast);
+    setTimeout(() => toast.remove(), 3400);
+  }
+
+  _setBar(fillEl, textEl, val, max) {
+    if (!fillEl) return;
+    const pct = Math.max(0, Math.min(100, (val / Math.max(1, max)) * 100));
+    fillEl.style.width = `${pct.toFixed(1)}%`;
+    if (textEl) textEl.textContent = `${Math.round(val).toLocaleString()}/${Math.round(max).toLocaleString()}`;
+  }
+
+  _setBtnCooldown(btn, sec) {
+    if (!btn) return;
+    const badge = btn.querySelector(".cd-tag");
+    if (sec > 0.05) {
+      btn.classList.add("on-cd");
+      if (badge) badge.textContent = sec.toFixed(1);
+    } else {
+      btn.classList.remove("on-cd");
+      if (badge) badge.textContent = "";
+    }
+  }
+
+  _renderAll(st) {
+    this.el.titleScreen?.classList.toggle("hidden", st.screen !== "title");
+    this.el.denScreen?.classList.toggle("hidden", st.screen !== "den");
+    this.el.hudLayer?.classList.toggle("hidden", st.screen !== "play");
+
+    if (st.screen === "den") this._renderDen(st);
+    if (st.screen === "play") this._renderPlayHud(st);
+  }
+
+  _renderDen(st) {
+    const p = st.player;
+    const b = st.breed;
+    if (this.el.denPortrait && this.el.denPortrait.getAttribute("src") !== b.portrait) {
+      this.el.denPortrait.setAttribute("src", b.portrait);
+    }
+    this.el.denLvl.textContent = `LVL ${p.level}`;
+    this.el.denCp.textContent = `CP ${p.cp.toLocaleString()}`;
+    this._setBar(this.el.denXpFill, null, p.xp, p.xpToNext);
+    this.el.denCoins.textContent = p.coins.toLocaleString();
+    this.el.denGems.textContent = p.gems.toLocaleString();
+    this.el.denShards.textContent = p.shards.toLocaleString();
+
+    document.querySelectorAll("[data-den-rail]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.denRail === this.activeDenRail);
+    });
+    document.querySelectorAll("[data-den-subtab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.denSubtab === this.activeDenSubtab);
+    });
+
+    const isWolf = this.activeDenRail === "wolf";
+    document.getElementById("den-subtabs-bar")?.classList.toggle("hidden", !isWolf);
+    this.el.denCustomizePanel?.classList.toggle("hidden", !(isWolf && this.activeDenSubtab === "customize"));
+    this.el.denUpgradePanel?.classList.toggle("hidden", !(isWolf && (this.activeDenSubtab === "attributes" || this.activeDenSubtab === "skills")));
+    this.el.denQuestsPanel?.classList.toggle("hidden", this.activeDenRail !== "quests");
+    this.el.denModesPanel?.classList.toggle("hidden", this.activeDenRail !== "modes");
+
+    if (isWolf && this.activeDenSubtab === "customize") {
+      if (this.el.denWolfInput && document.activeElement !== this.el.denWolfInput) {
+        this.el.denWolfInput.value = p.name;
+      }
+      document.querySelectorAll("[data-gender]").forEach((g) => {
+        g.classList.toggle("active", g.dataset.gender === p.gender);
+      });
+      this.el.denBreedTitle.textContent = b.name;
+      if (this.el.denBreedFrame && this.el.denBreedFrame.getAttribute("src") !== b.portrait) {
+        this.el.denBreedFrame.setAttribute("src", b.portrait);
+      }
+      this.el.denBreedDesc.textContent = b.desc;
+      this.el.denBreedBonus.textContent = `Coat Perk: ${b.bonus}`;
+    } else if (isWolf && this.el.denUpgradePanel) {
+      this.el.denUpgradePanel.innerHTML = this.activeDenSubtab === "attributes"
+        ? this._buildAttributesMarkup(st)
+        : this._buildSkillsMarkup(st);
+      this._bindUpgradeButtons(this.el.denUpgradePanel);
+    } else if (this.activeDenRail === "quests" && this.el.denQuestsPanel) {
+      this.el.denQuestsPanel.innerHTML = this._buildQuestsMarkup(st);
+    } else if (this.activeDenRail === "modes" && this.el.denModesPanel) {
+      document.querySelectorAll("[data-select-mode]").forEach((mBtn) => {
+        mBtn.classList.toggle("selected-mode", mBtn.dataset.selectMode === st.gameMode);
+      });
+    }
+  }
+
+  _renderPlayHud(st) {
+    const p = st.player;
+    const b = st.breed;
+    if (this.el.hudPortrait && this.el.hudPortrait.getAttribute("src") !== b.portrait) {
+      this.el.hudPortrait.setAttribute("src", b.portrait);
+    }
+    this.el.hudLvl.textContent = `LVL ${p.level}`;
+    this.el.hudCp.textContent = `CP ${p.cp.toLocaleString()}`;
+    const sym = p.gender === "female" ? "♀" : "♂";
+    this.el.hudNameLine.textContent = `${sym} ${p.name} • ${b.title}`;
+
+    this._setBar(this.el.hudHpFill, this.el.hudHpVal, p.health, p.maxHealth);
+    this._setBar(this.el.hudXpFill, this.el.hudXpVal, p.xp, p.xpToNext);
+    this._setBar(this.el.hudWaterFill, null, p.water, 100);
+    this._setBar(this.el.hudSatFill, null, p.satiety, 100);
+
+    this.el.hudCoins.textContent = p.coins.toLocaleString();
+    this.el.hudGems.textContent = p.gems.toLocaleString();
+    this.el.hudShards.textContent = p.shards.toLocaleString();
+    this.el.hudRegion.textContent = st.region;
+    this.el.hudModeTag.textContent = st.gameMode === "domination" ? "4v4 Domination" : `Co-Op Hunt • ${Math.round(p.territory)}%`;
+
+    this.el.furyBadge?.classList.toggle("hidden", p.furyRemaining <= 0);
+    if (this.el.furyBadge && p.furyRemaining > 0) {
+      this.el.furyBadge.textContent = `PACK FURY +35% (${Math.ceil(p.furyRemaining)}s)`;
+    }
+
+    // Domination Arena scoreboard
+    const isDom = st.gameMode === "domination";
+    this.el.domBar?.classList.toggle("hidden", !isDom);
+    if (isDom) {
+      this.el.domBlue.textContent = Math.floor(st.domination.blueScore);
+      this.el.domRed.textContent = Math.floor(st.domination.redScore);
+      this.el.domBeaconsRow.innerHTML = st.domination.beacons
+        .map((bc) => `<span class="beacon-pip ${bc.owner}" title="${bc.name}"></span>`)
+        .join("");
+    }
+
+    // Target lock
+    if (st.targetLock) {
+      this.el.targetFrame?.classList.remove("hidden");
+      this.el.targetName.textContent = st.targetLock.name + (st.targetLock.isBoss ? " ★" : "");
+      this._setBar(this.el.targetFill, this.el.targetHpText, st.targetLock.hp, st.targetLock.maxHp);
+      this.el.targetAlert?.classList.toggle("hidden", !st.targetLock.telegraphing);
+    } else {
+      this.el.targetFrame?.classList.add("hidden");
+    }
+
+    // Context prompt
+    if (st.contextPrompt) {
+      this.el.contextPrompt?.classList.remove("hidden");
+      this.el.contextPrompt.textContent = st.contextPrompt.label;
+    } else {
+      this.el.contextPrompt?.classList.add("hidden");
+    }
+
+    // Radial Skill Arc cooldowns + Dash charges
+    this._setBtnCooldown(this.el.btnClaw, st.cooldowns.claw);
+    this._setBtnCooldown(this.el.btnFrost, st.cooldowns.frost_bite);
+    this._setBtnCooldown(this.el.btnTotem, st.cooldowns.healing_totem);
+    this._setBtnCooldown(this.el.btnThunder, st.cooldowns.thunder_storm);
+    this._setBtnCooldown(this.el.btnHowl, st.cooldowns.howl);
+    this._setBtnCooldown(this.el.btnMark, st.cooldowns.mark);
+    this.el.btnRest?.classList.toggle("active", !!p.resting);
+    if (this.el.dashChargesBadge) {
+      this.el.dashChargesBadge.textContent = String(p.dashCharges);
+    }
+    this.el.btnDash?.classList.toggle("on-cd", p.dashCharges <= 0);
+
+    this._renderMinimap(st);
+    if (this.rpgOpen) this._renderRpgDrawer(st);
+  }
+
+  _buildAttributesMarkup(st) {
+    const p = st.player;
+    const stats = [
+      { key: "healthStat", label: "Health Vitality", desc: `Max HP ${p.maxHealth.toLocaleString()}`, val: p.attrs.healthStat },
+      { key: "attackStat", label: "Attack Power", desc: `Claw ${p.clawDamage} / Frost ${p.frostDamage} / Thunder ${p.thunderDamage}`, val: p.attrs.attackStat },
+      { key: "defenseStat", label: "Pelt Defense", desc: `${Math.min(55, (p.attrs.defenseStat - 1) * 5)}% Damage Reduction`, val: p.attrs.defenseStat },
+      { key: "speedStat", label: "Swiftness", desc: `${p.moveSpeed.toFixed(1)} m/s Pack Pace`, val: p.attrs.speedStat },
+    ];
+    return `
+      <div class="rpg-summary-row">
+        <span>Attribute Pts: <strong>${p.alphaPoints}</strong></span>
+        <span>Coins: <strong>${p.coins.toLocaleString()}</strong></span>
+      </div>
+      <div class="attr-list">
+        ${stats
+          .map((s) => {
+            const coinCost = 50 + (s.val - 1) * 35;
+            const costLabel = p.alphaPoints > 0 ? "1 Pt" : `${coinCost} Coins`;
+            const canAfford = p.alphaPoints > 0 || p.coins >= coinCost;
+            return `
+              <div class="attr-row">
+                <div>
+                  <strong>${s.label} (Rank ${s.val})</strong>
+                  <small>${s.desc}</small>
+                </div>
+                <button class="btn-gold small" data-upgrade-stat="${s.key}" ${canAfford ? "" : "disabled"}>+1 (${costLabel})</button>
+              </div>`;
+          })
+          .join("")}
+      </div>
+    `;
+  }
+
+  _buildSkillsMarkup(st) {
+    const p = st.player;
+    return `
+      <div class="rpg-summary-row">
+        <span>Active Combat Skills</span>
+        <span>Coins: <strong>${p.coins.toLocaleString()}</strong></span>
+      </div>
+      <div class="attr-list">
+        ${st.skillDefs
+          .map((sk) => {
+            const rank = p.skills[sk.id] || 1;
+            const cost = sk.costCoins * rank;
+            const canAfford = p.coins >= cost;
+            return `
+              <div class="attr-row">
+                <div>
+                  <strong>${sk.name} — Rank ${rank} <span class="skill-type-tag">[${sk.keyHint}]</span></strong>
+                  <small>${sk.desc}</small>
+                </div>
+                <button class="btn-gold small" data-upgrade-skill="${sk.id}" ${canAfford ? "" : "disabled"}>Upgrade (${cost})</button>
+              </div>`;
+          })
+          .join("")}
+      </div>
+    `;
+  }
+
+  _buildQuestsMarkup(st) {
+    return `
+      <div class="quest-list">
+        ${st.quests
+          .map(
+            (q) => `
+          <div class="quest-card ${q.completed ? "done" : ""}">
+            <div class="quest-head">
+              <strong>${q.title}</strong>
+              <span>${q.completed ? "Completed" : `${q.current}/${q.goal}`}</span>
+            </div>
+            <p>${q.desc}</p>
+            <small>Reward: +${q.xp} XP · +${q.coins} Coins · +${q.gems || 0} Gems</small>
+          </div>`
+          )
+          .join("")}
+      </div>
+    `;
+  }
+
+  _bindUpgradeButtons(container) {
+    container.querySelectorAll("[data-upgrade-stat]").forEach((btn) => {
+      btn.addEventListener("click", () => this.mechanic.upgradeStat(btn.dataset.upgradeStat));
+    });
+    container.querySelectorAll("[data-upgrade-skill]").forEach((btn) => {
+      btn.addEventListener("click", () => this.mechanic.upgradeSkill(btn.dataset.upgradeSkill));
+    });
+  }
+
+  _renderRpgDrawer(st) {
+    if (!this.el.rpgBody || !this.el.rpgDrawer) return;
+    this.el.rpgDrawer.querySelectorAll("[data-rpg-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.rpgTab === this.activeRpgTab);
+    });
+
+    if (this.activeRpgTab === "attrs") {
+      this.el.rpgBody.innerHTML = this._buildAttributesMarkup(st);
+      this._bindUpgradeButtons(this.el.rpgBody);
+    } else if (this.activeRpgTab === "skills") {
+      this.el.rpgBody.innerHTML = this._buildSkillsMarkup(st);
+      this._bindUpgradeButtons(this.el.rpgBody);
+    } else if (this.activeRpgTab === "satchel") {
+      this.el.rpgBody.innerHTML = `
+        <div class="attr-list">
+          ${Object.values(ITEMS_META)
+            .map((item) => {
+              const count = st.inventory[item.id] || 0;
+              return `
+                <div class="attr-row">
+                  <div>
+                    <strong>${item.name} × ${count}</strong>
+                    <small>${item.desc}</small>
+                  </div>
+                  <button class="btn-secondary small" data-use-item="${item.id}" ${count <= 0 ? "disabled" : ""}>Use</button>
+                </div>`;
+            })
+            .join("")}
+        </div>
+      `;
+      this.el.rpgBody.querySelectorAll("[data-use-item]").forEach((btn) => {
+        btn.addEventListener("click", () => this.mechanic.useItem(btn.dataset.useItem));
+      });
+    } else if (this.activeRpgTab === "quests") {
+      this.el.rpgBody.innerHTML = this._buildQuestsMarkup(st);
+    } else {
+      this.el.rpgBody.innerHTML = `
+        <div class="log-list">
+          ${st.logs.map((l) => `<div class="log-entry"><span>Day ${l.day}</span><p>${l.text}</p></div>`).join("")}
+        </div>
+      `;
+    }
+  }
+
+  _renderMinimap(st) {
+    const canvas = this.el.minimap;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const scale = (w * 0.46) / WORLD_RADIUS;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(11, 17, 22, 0.9)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, w * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+
+    // River
+    ctx.strokeStyle = "#3a89ab";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let z = -WORLD_RADIUS; z <= WORLD_RADIUS; z += 10) {
+      const rx = cx + riverXAt(z) * scale;
+      const ry = cy + z * scale;
+      if (z === -WORLD_RADIUS) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.stroke();
+
+    // Domination Beacons (if Domination mode)
+    if (st.gameMode === "domination") {
+      for (const bc of st.domination.beacons) {
+        ctx.fillStyle = bc.owner === "blue" ? "#4cc9ff" : bc.owner === "red" ? "#ff4e5e" : "#ffffff";
+        ctx.beginPath();
+        ctx.arc(cx + bc.x * scale, cy + bc.z * scale, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      for (const lm of st.landmarks) {
+        const seen = st.discoveredLandmarks.includes(lm.id);
+        ctx.fillStyle = seen ? "#f4be54" : "rgba(255,255,255,0.35)";
+        ctx.beginPath();
+        ctx.arc(cx + lm.x * scale, cy + lm.z * scale, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    for (const prey of st.prey) {
+      if (!prey.alive) continue;
+      ctx.fillStyle = prey.isElite ? "#ffae42" : "#67d68d";
+      ctx.fillRect(cx + prey.x * scale - 1.5, cy + prey.z * scale - 1.5, prey.isElite ? 4 : 3, prey.isElite ? 4 : 3);
+    }
+    for (const rival of st.rivals) {
+      if (!rival.alive) continue;
+      ctx.fillStyle = rival.isBoss ? "#ff3b6b" : "#ff6347";
+      ctx.beginPath();
+      ctx.arc(cx + rival.x * scale, cy + rival.z * scale, rival.isBoss ? 4.4 : 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const mate of st.pack) {
+      ctx.fillStyle = "#7dd4ff";
+      ctx.beginPath();
+      ctx.arc(cx + mate.x * scale, cy + mate.z * scale, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const px = cx + st.player.x * scale;
+    const py = cy + st.player.z * scale;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-st.player.yaw + Math.PI);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(3.8, 4);
+    ctx.lineTo(-3.8, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
