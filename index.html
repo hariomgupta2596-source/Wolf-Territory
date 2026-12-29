@@ -364,56 +364,76 @@
         </div>
       </div>
 
-      <!-- Local On-Device Login & Pack Profile Modal -->
+      <!-- Visual Cloud / Device Pack Login Modal -->
       <div id="login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-title">
-        <div class="modal-card login-modal-card">
-          <div class="modal-head-row">
-            <h2 id="login-title">Local Device Pack Login</h2>
-            <button id="btn-close-login" type="button" class="btn-glass small">Close</button>
+        <div class="modal-card login-visual-card">
+          <div class="login-hero">
+            <img class="login-wolf-avatar" src="assets/brand/wolf-favicon.png" alt="Pack Crest" width="54" height="54" />
+            <div class="login-hero-meta">
+              <h2 id="login-title">Pack Account</h2>
+              <span id="cloud-status-pill" class="cloud-pill local">📱 Local Cache</span>
+            </div>
+            <button id="btn-close-login" type="button" class="round-icon-btn modal-x-btn" aria-label="Close">✕</button>
           </div>
-          <p class="local-storage-note">
-            Your profiles, wolf breeds, CP, coins, and quest saves are stored 100% locally on your own device (browser storage + optional JSON backup). Nothing is sent to any external server.
-          </p>
 
           <div id="login-active-banner" class="active-profile-banner hidden"></div>
 
-          <div class="login-tabs">
-            <button type="button" class="tab-btn active" data-auth-tab="signin">Sign In</button>
-            <button type="button" class="tab-btn" data-auth-tab="register">Create Profile</button>
-            <button type="button" class="tab-btn" data-auth-tab="backup">Device Backup</button>
+          <div class="visual-tabs">
+            <button type="button" class="vtab-btn active" data-auth-tab="signin"><span>🔑</span><small>Sign In</small></button>
+            <button type="button" class="vtab-btn" data-auth-tab="register"><span>🐺</span><small>New Wolf</small></button>
+            <button type="button" class="vtab-btn" data-auth-tab="cloud"><span>☁️</span><small>Supabase</small></button>
+            <button type="button" class="vtab-btn" data-auth-tab="backup"><span>💾</span><small>Backup</small></button>
           </div>
 
-          <form id="auth-form" class="auth-form">
-            <label class="auth-field">
-              <span>Pack Username</span>
-              <input id="auth-username" type="text" maxlength="20" placeholder="e.g. FenrirAlpha" required />
-            </label>
-            <label class="auth-field">
-              <span>Device Passcode (optional)</span>
-              <input id="auth-passcode" type="password" maxlength="24" placeholder="Leave blank for 1-tap quick switch" />
-            </label>
-            <label id="auth-keep-row" class="toggle-row hidden">
-              <span>Keep current guest progress inside new profile</span>
+          <form id="auth-form" class="auth-form visual-form">
+            <div class="icon-input-wrap">
+              <span class="in-ico" aria-hidden="true">👤</span>
+              <input id="auth-username" type="text" maxlength="64" placeholder="Username or Email" required />
+            </div>
+            <div class="icon-input-wrap">
+              <span class="in-ico" aria-hidden="true">🔒</span>
+              <input id="auth-passcode" type="password" maxlength="48" placeholder="Password (6+ for Cloud)" />
+            </div>
+            <label id="auth-keep-row" class="toggle-row compact-toggle hidden">
+              <span>🐾 Keep current wolf stats</span>
               <input id="auth-keep-guest" type="checkbox" checked />
             </label>
             <div id="auth-feedback" class="auth-feedback hidden"></div>
-            <button id="btn-auth-submit" type="submit" class="btn-gold">Sign In on This Device</button>
+            <button id="btn-auth-submit" type="submit" class="btn-gold visual-submit">🔑 Sign In</button>
           </form>
 
+          <div id="auth-cloud-panel" class="cloud-panel hidden">
+            <div class="icon-input-wrap">
+              <span class="in-ico" aria-hidden="true">🔗</span>
+              <input id="cloud-url-input" type="url" placeholder="https://xxxxx.supabase.co" />
+            </div>
+            <div class="icon-input-wrap">
+              <span class="in-ico" aria-hidden="true">🗝️</span>
+              <input id="cloud-key-input" type="password" placeholder="Supabase Publishable / Anon Key" />
+            </div>
+            <div class="cloud-btn-row">
+              <button id="btn-connect-cloud" type="button" class="btn-gold small">☁️ Connect Supabase</button>
+              <button id="btn-sync-now" type="button" class="btn-secondary small">⬆️ Push Save</button>
+              <button id="btn-pull-now" type="button" class="btn-secondary small">⬇️ Pull Save</button>
+            </div>
+          </div>
+
           <div id="auth-backup-panel" class="backup-panel hidden">
-            <p class="local-storage-note">Download your active pack progress as a file on your device, or restore from a saved JSON backup.</p>
-            <div class="backup-actions">
-              <button id="btn-export-save" class="btn-gold small" type="button">Download Save (.json)</button>
-              <label class="btn-secondary small file-import-lbl">
-                Import Save (.json)
+            <div class="backup-visual-grid">
+              <button id="btn-export-save" class="visual-action-tile" type="button">
+                <span>⬇️</span>
+                <strong>Export .JSON</strong>
+              </button>
+              <label class="visual-action-tile file-import-lbl">
+                <span>⬆️</span>
+                <strong>Import .JSON</strong>
                 <input id="input-import-save" type="file" accept="application/json,.json" hidden />
               </label>
             </div>
           </div>
 
           <div class="saved-profiles-section">
-            <h3>Saved Profiles on This Device</h3>
-            <div id="saved-profiles-list" class="profiles-list"></div>
+            <div id="saved-profiles-list" class="visual-profiles-grid"></div>
           </div>
         </div>
       </div>

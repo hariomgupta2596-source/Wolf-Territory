@@ -57,8 +57,10 @@ export class WorldRenderer {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
+      alpha: true,
       powerPreference: "high-performance",
     });
+    this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
@@ -108,7 +110,7 @@ export class WorldRenderer {
     this._buildLandmarks();
     this._buildBeacons();
     this._buildTotemMesh();
-    this._buildDenPlinth();
+    this._buildDenStudio();
     this._buildEntities();
     this._bindCameraControls();
     this._bindMechanicEvents();
@@ -366,27 +368,51 @@ export class WorldRenderer {
     this.totemGroup = grp;
   }
 
-  _buildDenPlinth() {
-    const grp = new THREE.Group();
-    const stone = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.75, 2.2, 0.55, 10),
-      new THREE.MeshStandardMaterial({ color: 0x4c545c, roughness: 0.85 })
+  _buildDenStudio() {
+    this.denScene = new THREE.Scene();
+    this.denCamera = new THREE.PerspectiveCamera(
+      44,
+      Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
+      0.1,
+      40
     );
-    stone.position.y = -0.27;
-    stone.receiveShadow = true;
-    grp.add(stone);
 
-    const glowRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.5, 1.85, 36),
-      new THREE.MeshBasicMaterial({ color: 0xe6b55c, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+    const hemi = new THREE.HemisphereLight(0xffe6bd, 0x3b2516, 1.05);
+    this.denScene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff1d6, 2.2);
+    key.position.set(4, 6, 5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    this.denScene.add(key);
+
+    const rim = new THREE.DirectionalLight(0x7cc8ff, 1.15);
+    rim.position.set(-4, 4, -4);
+    this.denScene.add(rim);
+
+    // Sculpted layered stone pedestal centered at origin
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x4b4742, roughness: 0.88 });
+    const darkSlate = new THREE.MeshStandardMaterial({ color: 0x34312d, roughness: 0.92 });
+    const baseSlab = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.78, 0.34, 9), darkSlate);
+    baseSlab.position.y = -0.22;
+    baseSlab.receiveShadow = true;
+    this.denScene.add(baseSlab);
+
+    const topSlab = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.38, 0.16, 8), rockMat);
+    topSlab.position.y = -0.06;
+    topSlab.receiveShadow = true;
+    this.denScene.add(topSlab);
+
+    const runeRim = new THREE.Mesh(
+      new THREE.RingGeometry(1.22, 1.34, 36),
+      new THREE.MeshBasicMaterial({ color: 0xdba54c, side: THREE.DoubleSide, transparent: true, opacity: 0.38 })
     );
-    glowRing.rotation.x = -Math.PI / 2;
-    glowRing.position.y = 0.03;
-    grp.add(glowRing);
+    runeRim.rotation.x = -Math.PI / 2;
+    runeRim.position.y = 0.02;
+    this.denScene.add(runeRim);
 
-    grp.visible = false;
-    this.scene.add(grp);
-    this.denPlinth = grp;
+    this.denWolfRig = buildWolfRig({ scale: 1.16 });
+    this.denScene.add(this.denWolfRig.root);
   }
 
   _buildEntities() {
@@ -469,6 +495,7 @@ export class WorldRenderer {
     if (!breed || breed.id === this._activeBreedId) return;
     this._activeBreedId = breed.id;
     applyWolfBreedMaterials(this._entityRigs.get("player"), breed);
+    applyWolfBreedMaterials(this.denWolfRig, breed);
   }
 
   async _attachOptionalGlb(rig, typeKey, height) {
@@ -778,6 +805,10 @@ export class WorldRenderer {
     const h = Math.max(1, window.innerHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.denCamera) {
+      this.denCamera.aspect = w / h;
+      this.denCamera.updateProjectionMatrix();
+    }
     this.renderer.setSize(w, h, false);
   }
 
@@ -793,24 +824,19 @@ export class WorldRenderer {
     const timeSec = nowMs * 0.001;
     const p = state.player;
 
-    if (state.screen === "den") {
-      // Showcase turntable framing on Den plinth right beneath Wolf preview
-      this.denPlinth.visible = true;
-      this.denPlinth.position.set(p.x, p.y, p.z);
-      const showcaseAngle = timeSec * 0.45;
-      const playerRig = this._entityRigs.get("player");
-      if (playerRig) {
-        playerRig.root.position.set(p.x, p.y, p.z);
-        playerRig.root.rotation.y = showcaseAngle;
-        animateQuadrupedRig(playerRig, { speed: 0, time: timeSec });
-      }
-      this.camera.position.set(p.x, p.y + 1.55, p.z + 4.3);
-      this.camera.lookAt(p.x, p.y + 0.85, p.z);
-      this.renderer.render(this.scene, this.camera);
+    if (state.screen === "den" && this.denScene && this.denWolfRig) {
+      // Isolated 3D Den Studio over transparent canvas so parchment paper backdrop renders behind
+      this.renderer.setClearColor(0x000000, 0);
+      this.denWolfRig.root.position.set(0, 0, 0);
+      this.denWolfRig.root.rotation.y = timeSec * 0.42;
+      animateQuadrupedRig(this.denWolfRig, { speed: 0, time: timeSec });
+      this.denCamera.position.set(0, 1.52, 4.55);
+      this.denCamera.lookAt(0, 0.62, 0);
+      this.renderer.render(this.denScene, this.denCamera);
       return;
     }
 
-    this.denPlinth.visible = false;
+    this.renderer.setClearColor(this.scene.background, 1);
     const cameraTarget = new THREE.Vector3(p.x, p.y, p.z);
     const speedRatio = Math.min(1, p.speed / Math.max(1, p.moveSpeed));
     const feedbackState = this.cameraRig.update(rawDt, {

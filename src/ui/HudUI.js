@@ -1,4 +1,4 @@
-import { ITEMS_META, WORLD_RADIUS, riverXAt } from "../mechanic/worldData.js";
+import { ITEMS_META, WOLF_BREEDS, WORLD_RADIUS, riverXAt } from "../mechanic/worldData.js";
 
 const SETTINGS_KEY = "wolf_territory_settings_v2";
 
@@ -327,7 +327,11 @@ export class HudUI {
     const authKeepCheck = document.getElementById("auth-keep-guest");
     const authSubmit = document.getElementById("btn-auth-submit");
     const authFeedback = document.getElementById("auth-feedback");
+    const cloudPanel = document.getElementById("auth-cloud-panel");
     const backupPanel = document.getElementById("auth-backup-panel");
+    const cloudStatusPill = document.getElementById("cloud-status-pill");
+    const cloudUrlInput = document.getElementById("cloud-url-input");
+    const cloudKeyInput = document.getElementById("cloud-key-input");
 
     const setFeedback = (msg, ok = false) => {
       if (!authFeedback) return;
@@ -340,13 +344,42 @@ export class HudUI {
       authFeedback.classList.remove("hidden");
     };
 
+    const portraitForBreed = (breedId) => {
+      return (WOLF_BREEDS.find((b) => b.id === breedId) || WOLF_BREEDS[1]).portrait;
+    };
+
     const renderAuthUI = () => {
       if (!this.accountManager) return;
       const acct = this.accountManager.getActiveAccount();
+      const cloud = this.accountManager.getCloudStatus();
+
+      if (cloudStatusPill) {
+        cloudStatusPill.className = "cloud-pill";
+        if (cloud.syncStatus === "syncing") {
+          cloudStatusPill.classList.add("syncing");
+          cloudStatusPill.textContent = "☁️ Syncing...";
+        } else if (cloud.syncStatus === "error") {
+          cloudStatusPill.classList.add("error");
+          cloudStatusPill.textContent = "⚠️ Cloud Offline";
+        } else if (cloud.connected) {
+          cloudStatusPill.classList.add("cloud");
+          cloudStatusPill.textContent = acct?.isCloud ? "☁️ Supabase Synced" : "☁️ Supabase Ready";
+        } else {
+          cloudStatusPill.classList.add("local");
+          cloudStatusPill.textContent = "📱 Local Device";
+        }
+      }
+
+      if (cloudUrlInput && !cloudUrlInput.value && cloud.url) {
+        cloudUrlInput.value = cloud.url;
+      }
+
       const chip = document.getElementById("active-account-chip");
       if (chip) {
         chip.classList.toggle("hidden", !acct);
-        if (acct) chip.textContent = `Pack ID: ${acct.username} (Lv.${acct.level})`;
+        if (acct) {
+          chip.textContent = `${acct.isCloud ? "☁️" : "🐾"} ${acct.username} • Lv.${acct.level}`;
+        }
       }
 
       const banner = document.getElementById("login-active-banner");
@@ -354,12 +387,12 @@ export class HudUI {
         banner.classList.toggle("hidden", !acct);
         if (acct) {
           banner.innerHTML = `
-            <span>Signed in locally as <strong>${acct.username}</strong> (${acct.wolfName} • CP ${acct.cp})</span>
+            <span>${acct.isCloud ? "☁️" : "🐾"} <strong>${acct.username}</strong> • Lv.${acct.level} • CP ${acct.cp}</span>
             <button id="btn-sign-out-local" class="btn-glass small" type="button">Sign Out</button>
           `;
-          document.getElementById("btn-sign-out-local")?.addEventListener("click", () => {
-            this.accountManager.signOutToGuest();
-            setFeedback("Signed out to Guest slot.", true);
+          document.getElementById("btn-sign-out-local")?.addEventListener("click", async () => {
+            await this.accountManager.signOut();
+            setFeedback("Signed out.", true);
             renderAuthUI();
           });
         }
@@ -368,48 +401,55 @@ export class HudUI {
       document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.authTab === this.activeAuthTab);
       });
+      const isCloudTab = this.activeAuthTab === "cloud";
       const isBackup = this.activeAuthTab === "backup";
       const isRegister = this.activeAuthTab === "register";
-      authForm?.classList.toggle("hidden", isBackup);
+      authForm?.classList.toggle("hidden", isCloudTab || isBackup);
+      cloudPanel?.classList.toggle("hidden", !isCloudTab);
       backupPanel?.classList.toggle("hidden", !isBackup);
       authKeepRow?.classList.toggle("hidden", !isRegister);
       if (authSubmit) {
-        authSubmit.textContent = isRegister ? "Create Local Profile" : "Sign In on This Device";
+        authSubmit.textContent = isRegister ? "🐺 Create & Save" : "🔑 Sign In";
       }
 
       const listEl = document.getElementById("saved-profiles-list");
       if (listEl) {
         if (this.accountManager.accounts.length === 0) {
-          listEl.innerHTML = `<p class="local-storage-note">No local profiles created yet. Use "Create Profile" to save your wolf progress under your name on this device.</p>`;
+          listEl.innerHTML = "";
         } else {
           listEl.innerHTML = this.accountManager.accounts
             .map((a) => {
               const isActive = acct && acct.id === a.id;
               return `
-                <div class="profile-row">
-                  <div>
-                    <strong>${a.username} ${isActive ? "(Active)" : ""}</strong>
-                    <small>${a.wolfName || "Wolf"} • Lv.${a.level || 1} • CP ${a.cp || 285}${a.hasPasscode ? " • Passcode locked" : ""}</small>
+                <div class="vprofile-card ${isActive ? "active" : ""}">
+                  <img src="${portraitForBreed(a.breedId)}" alt="${a.username}" />
+                  <div class="vprofile-info">
+                    <strong>${a.username}</strong>
+                    <div class="vprofile-badges">
+                      <span>👑 Lv.${a.level || 1}</span>
+                      <span>🛡️ ${a.cp || 285}</span>
+                      <span>${a.hasPasscode ? "🔒" : "⚡"}</span>
+                    </div>
                   </div>
-                  <div class="profile-row-actions">
-                    ${isActive ? "" : `<button class="btn-secondary small" type="button" data-switch-acct="${a.id}">Switch</button>`}
-                    <button class="btn-danger small" type="button" data-del-acct="${a.id}">Delete</button>
+                  <div class="vprofile-actions">
+                    ${isActive ? "" : `<button class="icon-mini-btn" type="button" title="Switch" data-switch-acct="${a.id}">▶</button>`}
+                    <button class="icon-mini-btn danger" type="button" title="Delete" data-del-acct="${a.id}">🗑</button>
                   </div>
                 </div>`;
             })
             .join("");
 
           listEl.querySelectorAll("[data-switch-acct]").forEach((b) => {
-            b.addEventListener("click", () => {
-              const res = this.accountManager.switchToAccountId(b.dataset.switchAcct);
+            b.addEventListener("click", async () => {
+              const res = await this.accountManager.switchToAccountId(b.dataset.switchAcct);
               if (res.needsPasscode) {
                 this.activeAuthTab = "signin";
                 if (authUsername) authUsername.value = res.username;
                 authPasscode?.focus();
-                setFeedback(`Enter passcode for ${res.username} to unlock.`);
+                setFeedback(`🔒 Enter passcode for ${res.username}.`);
                 renderAuthUI();
               } else if (res.ok) {
-                setFeedback(`Loaded local profile ${res.account.username}.`, true);
+                setFeedback(`🐾 Loaded ${res.account.username}`, true);
                 renderAuthUI();
               }
             });
@@ -418,7 +458,7 @@ export class HudUI {
           listEl.querySelectorAll("[data-del-acct]").forEach((b) => {
             b.addEventListener("click", () => {
               this.accountManager.deleteAccount(b.dataset.delAcct);
-              setFeedback("Removed profile from this device.", true);
+              setFeedback("Removed profile.", true);
               renderAuthUI();
             });
           });
@@ -446,32 +486,60 @@ export class HudUI {
       });
     });
 
-    authForm?.addEventListener("submit", (e) => {
+    authForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!this.accountManager) return;
       const username = authUsername?.value || "";
       const passcode = authPasscode?.value || "";
+      if (authSubmit) authSubmit.disabled = true;
+
       const res =
         this.activeAuthTab === "register"
-          ? this.accountManager.registerLocalAccount({
+          ? await this.accountManager.registerAccount({
               username,
               passcode,
               keepGuestProgress: authKeepCheck?.checked !== false,
             })
-          : this.accountManager.signIn({ username, passcode });
+          : await this.accountManager.signInAccount({ username, passcode });
 
+      if (authSubmit) authSubmit.disabled = false;
       if (!res.ok) {
         setFeedback(res.error);
         return;
       }
       if (authPasscode) authPasscode.value = "";
-      setFeedback(
-        this.activeAuthTab === "register"
-          ? `Created & signed into ${res.account.username} on this device.`
-          : `Welcome back, ${res.account.username}!`,
-        true
-      );
+      if (res.needsEmailConfirm) {
+        setFeedback("✉️ Check your email to confirm account, then Sign In.", true);
+        renderAuthUI();
+        return;
+      }
+      setFeedback(`${res.isCloud ? "☁️" : "🐾"} Signed in: ${res.account.username}`, true);
       this.showToast(`Signed in: ${res.account.username}`, "gold");
+      renderAuthUI();
+    });
+
+    document.getElementById("btn-connect-cloud")?.addEventListener("click", async () => {
+      if (!this.accountManager) return;
+      const url = cloudUrlInput?.value || "";
+      const key = cloudKeyInput?.value || "";
+      const status = await this.accountManager.configureCloud(url, key);
+      if (status.connected) {
+        setFeedback("☁️ Supabase connected! Sign in or create a cloud wolf.", true);
+      } else {
+        setFeedback("Enter valid Supabase URL and Publishable/Anon key.");
+      }
+      renderAuthUI();
+    });
+
+    document.getElementById("btn-sync-now")?.addEventListener("click", async () => {
+      const ok = await this.accountManager?.pushCurrentSaveToCloud();
+      setFeedback(ok ? "☁️ Progress pushed to Supabase!" : "Sign into a Supabase account first.", ok);
+      renderAuthUI();
+    });
+
+    document.getElementById("btn-pull-now")?.addEventListener("click", async () => {
+      const ok = await this.accountManager?.pullCloudSaveForCurrentUser();
+      setFeedback(ok ? "☁️ Progress pulled from Supabase!" : "Sign into a Supabase account first.", ok);
       renderAuthUI();
     });
 
@@ -485,7 +553,7 @@ export class HudUI {
       a.download = `wolf-territory-${(payload.account?.username || "save").toLowerCase()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      setFeedback("Downloaded JSON backup to your device.", true);
+      setFeedback("⬇️ Exported JSON save.", true);
     });
 
     document.getElementById("input-import-save")?.addEventListener("change", async (e) => {
@@ -494,7 +562,7 @@ export class HudUI {
       const text = await file.text();
       const res = this.accountManager.importSavePayload(text);
       if (res.ok) {
-        setFeedback("Imported save onto this device cleanly!", true);
+        setFeedback("⬆️ Save imported!", true);
         renderAuthUI();
       } else {
         setFeedback(res.error);
@@ -713,6 +781,7 @@ export class HudUI {
   }
 
   _renderAll(st) {
+    document.getElementById("game-shell")?.classList.toggle("mode-den", st.screen === "den");
     this.el.titleScreen?.classList.toggle("hidden", st.screen !== "title");
     this.el.denScreen?.classList.toggle("hidden", st.screen !== "den");
     this.el.hudLayer?.classList.toggle("hidden", st.screen !== "play");

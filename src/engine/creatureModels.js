@@ -109,9 +109,9 @@ export function buildWolfRig(options = {}) {
 
   // Subtle shoulder rune/scar strips (illuminated on Frost Wolf / Silver Alpha)
   for (const side of [-1, 1]) {
-    const scar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.34), matScar);
-    scar.position.set(side * 0.31, 0.08, 0.24);
-    scar.rotation.z = side * 0.2;
+    const scar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.14, 0.32), matScar);
+    scar.position.set(side * 0.345, 0.09, 0.24);
+    scar.rotation.z = side * 0.22;
     body.add(scar);
   }
 
