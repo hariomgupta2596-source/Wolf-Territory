@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { WolfTerritoryMechanic } from "../src/mechanic/WolfTerritoryMechanic.js";
 import { DOMINATION_BEACONS, LANDMARKS, getTerrainHeight } from "../src/mechanic/worldData.js";
+import { LocalAccountManager } from "../src/ui/LocalAccountManager.js";
 
 function createMemoryStorage() {
   const map = new Map();
@@ -116,4 +117,29 @@ test("4v4 Domination Mode captures beacons and increments Blue Pack score", () =
   const st = m.getState();
   assert.equal(st.domination.beacons[0].owner, "blue");
   assert.ok(st.domination.blueScore > 0);
+});
+
+test("LocalAccountManager registers, isolates saves per profile on device, and supports passcode lock", () => {
+  const storage = createMemoryStorage();
+  const m = new WolfTerritoryMechanic({ storage });
+  const am = new LocalAccountManager(m, storage);
+
+  const reg1 = am.registerLocalAccount({ username: "HariAlpha", passcode: "1234", keepGuestProgress: false });
+  assert.equal(reg1.ok, true);
+  m.setWolfProfile({ breedId: "silver_alpha", name: "SilverKing" });
+
+  const reg2 = am.registerLocalAccount({ username: "SecondWolf", passcode: "", keepGuestProgress: false });
+  assert.equal(reg2.ok, true);
+  m.setWolfProfile({ breedId: "dhole", name: "RedScout" });
+  assert.equal(m.getState().player.name, "RedScout");
+
+  // Switching to HariAlpha requires passcode
+  const sw = am.switchToAccountId(reg1.account.id);
+  assert.equal(sw.needsPasscode, true);
+
+  assert.equal(am.signIn({ username: "HariAlpha", passcode: "wrong" }).ok, false);
+  const okLogin = am.signIn({ username: "HariAlpha", passcode: "1234" });
+  assert.equal(okLogin.ok, true);
+  assert.equal(m.getState().player.name, "SilverKing");
+  assert.equal(m.getState().breed.id, "silver_alpha");
 });

@@ -32,6 +32,7 @@ function rankForLevel(level) {
 export class WolfTerritoryMechanic {
   constructor(options = {}) {
     this._storage = options.storage ?? null;
+    this._storageKey = options.storageKey || SAVE_STORAGE_KEY;
     this._listeners = new Map();
     this._nextEntityUid = 1;
     this._lastStateEmitMs = 0;
@@ -358,7 +359,7 @@ export class WolfTerritoryMechanic {
         completedQuests: [...this.completedQuests],
         stats: { ...this.stats },
       };
-      this._storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+      this._storage.setItem(this._storageKey, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
     }
@@ -367,7 +368,7 @@ export class WolfTerritoryMechanic {
   _loadFromStorage() {
     if (!this._storage) return;
     try {
-      const raw = this._storage.getItem(SAVE_STORAGE_KEY);
+      const raw = this._storage.getItem(this._storageKey);
       if (!raw) return;
       const data = JSON.parse(raw);
       if (!data || !data.player) return;
@@ -447,10 +448,26 @@ export class WolfTerritoryMechanic {
     this._emitStateChanged();
   }
 
+  setStorageKey(newKey, { carryCurrentIfEmpty = false } = {}) {
+    if (!newKey) return;
+    const stayScreen = this.screen;
+    if (carryCurrentIfEmpty && this._storage && !this._storage.getItem(newKey)) {
+      this._storageKey = newKey;
+      this._saveToStorage();
+    } else {
+      this._storageKey = newKey;
+      this._initWorldState();
+      this._loadFromStorage();
+      this.screen = stayScreen === "play" ? "den" : stayScreen;
+    }
+    this._emit("accountSwitched", { storageKey: this._storageKey });
+    this._emitStateChanged();
+  }
+
   resetSave() {
     if (this._storage) {
       try {
-        this._storage.removeItem(SAVE_STORAGE_KEY);
+        this._storage.removeItem(this._storageKey);
       } catch {
         // Ignore
       }

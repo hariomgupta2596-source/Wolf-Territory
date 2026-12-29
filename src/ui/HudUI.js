@@ -3,11 +3,12 @@ import { ITEMS_META, WORLD_RADIUS, riverXAt } from "../mechanic/worldData.js";
 const SETTINGS_KEY = "wolf_territory_settings_v2";
 
 export class HudUI {
-  constructor(mechanic, renderer, audio, archive) {
+  constructor(mechanic, renderer, audio, archive, accountManager = null) {
     this.mechanic = mechanic;
     this.renderer = renderer;
     this.audio = audio;
     this.archive = archive;
+    this.accountManager = accountManager;
 
     this.settings = this._loadSettings();
     this._applySettings();
@@ -15,6 +16,7 @@ export class HudUI {
     this.activeDenRail = "wolf"; // wolf | quests | modes
     this.activeDenSubtab = "customize"; // customize | attributes | skills
     this.activeRpgTab = "attrs"; // attrs | skills | satchel | quests | log
+    this.activeAuthTab = "signin"; // signin | register | backup
     this.rpgOpen = false;
     this.settingsOpen = false;
 
@@ -23,6 +25,7 @@ export class HudUI {
 
     this._cacheElements();
     this._bindEvents();
+    this._bindLoginAndPrivacy();
     this._renderAll(this.mechanic.getState());
   }
 
@@ -285,7 +288,10 @@ export class HudUI {
     this._bindKeyboard();
     this._bindJoystick();
 
-    this.mechanic.on("stateChanged", (st) => this._renderAll(st));
+    this.mechanic.on("stateChanged", (st) => {
+      this._renderAll(st);
+      this.accountManager?.syncActiveSummary();
+    });
     this.mechanic.on("levelUp", (ev) => this.showToast(`LVL ${ev.level} (${ev.rank})! CP ${ev.cp}`, "gold"));
     this.mechanic.on("questCompleted", (ev) => this.showToast(`Quest Complete: ${ev.title} (+${ev.coins} Coins)`, "gold"));
     this.mechanic.on("landmarkDiscovered", (ev) => this.showToast(`Discovered ${ev.name} (+${ev.xp} XP)`, "teal"));
@@ -309,6 +315,205 @@ export class HudUI {
     this.settingsOpen = true;
     this._syncSettingsControls();
     this.el.pauseModal?.classList.remove("hidden");
+  }
+
+  _bindLoginAndPrivacy() {
+    const loginModal = document.getElementById("login-modal");
+    const privacyModal = document.getElementById("privacy-modal");
+    const authForm = document.getElementById("auth-form");
+    const authUsername = document.getElementById("auth-username");
+    const authPasscode = document.getElementById("auth-passcode");
+    const authKeepRow = document.getElementById("auth-keep-row");
+    const authKeepCheck = document.getElementById("auth-keep-guest");
+    const authSubmit = document.getElementById("btn-auth-submit");
+    const authFeedback = document.getElementById("auth-feedback");
+    const backupPanel = document.getElementById("auth-backup-panel");
+
+    const setFeedback = (msg, ok = false) => {
+      if (!authFeedback) return;
+      if (!msg) {
+        authFeedback.classList.add("hidden");
+        return;
+      }
+      authFeedback.textContent = msg;
+      authFeedback.classList.toggle("ok", ok);
+      authFeedback.classList.remove("hidden");
+    };
+
+    const renderAuthUI = () => {
+      if (!this.accountManager) return;
+      const acct = this.accountManager.getActiveAccount();
+      const chip = document.getElementById("active-account-chip");
+      if (chip) {
+        chip.classList.toggle("hidden", !acct);
+        if (acct) chip.textContent = `Pack ID: ${acct.username} (Lv.${acct.level})`;
+      }
+
+      const banner = document.getElementById("login-active-banner");
+      if (banner) {
+        banner.classList.toggle("hidden", !acct);
+        if (acct) {
+          banner.innerHTML = `
+            <span>Signed in locally as <strong>${acct.username}</strong> (${acct.wolfName} • CP ${acct.cp})</span>
+            <button id="btn-sign-out-local" class="btn-glass small" type="button">Sign Out</button>
+          `;
+          document.getElementById("btn-sign-out-local")?.addEventListener("click", () => {
+            this.accountManager.signOutToGuest();
+            setFeedback("Signed out to Guest slot.", true);
+            renderAuthUI();
+          });
+        }
+      }
+
+      document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.authTab === this.activeAuthTab);
+      });
+      const isBackup = this.activeAuthTab === "backup";
+      const isRegister = this.activeAuthTab === "register";
+      authForm?.classList.toggle("hidden", isBackup);
+      backupPanel?.classList.toggle("hidden", !isBackup);
+      authKeepRow?.classList.toggle("hidden", !isRegister);
+      if (authSubmit) {
+        authSubmit.textContent = isRegister ? "Create Local Profile" : "Sign In on This Device";
+      }
+
+      const listEl = document.getElementById("saved-profiles-list");
+      if (listEl) {
+        if (this.accountManager.accounts.length === 0) {
+          listEl.innerHTML = `<p class="local-storage-note">No local profiles created yet. Use "Create Profile" to save your wolf progress under your name on this device.</p>`;
+        } else {
+          listEl.innerHTML = this.accountManager.accounts
+            .map((a) => {
+              const isActive = acct && acct.id === a.id;
+              return `
+                <div class="profile-row">
+                  <div>
+                    <strong>${a.username} ${isActive ? "(Active)" : ""}</strong>
+                    <small>${a.wolfName || "Wolf"} • Lv.${a.level || 1} • CP ${a.cp || 285}${a.hasPasscode ? " • Passcode locked" : ""}</small>
+                  </div>
+                  <div class="profile-row-actions">
+                    ${isActive ? "" : `<button class="btn-secondary small" type="button" data-switch-acct="${a.id}">Switch</button>`}
+                    <button class="btn-danger small" type="button" data-del-acct="${a.id}">Delete</button>
+                  </div>
+                </div>`;
+            })
+            .join("");
+
+          listEl.querySelectorAll("[data-switch-acct]").forEach((b) => {
+            b.addEventListener("click", () => {
+              const res = this.accountManager.switchToAccountId(b.dataset.switchAcct);
+              if (res.needsPasscode) {
+                this.activeAuthTab = "signin";
+                if (authUsername) authUsername.value = res.username;
+                authPasscode?.focus();
+                setFeedback(`Enter passcode for ${res.username} to unlock.`);
+                renderAuthUI();
+              } else if (res.ok) {
+                setFeedback(`Loaded local profile ${res.account.username}.`, true);
+                renderAuthUI();
+              }
+            });
+          });
+
+          listEl.querySelectorAll("[data-del-acct]").forEach((b) => {
+            b.addEventListener("click", () => {
+              this.accountManager.deleteAccount(b.dataset.delAcct);
+              setFeedback("Removed profile from this device.", true);
+              renderAuthUI();
+            });
+          });
+        }
+      }
+    };
+
+    document.getElementById("btn-open-login")?.addEventListener("click", () => {
+      setFeedback("");
+      renderAuthUI();
+      loginModal?.classList.remove("hidden");
+    });
+    document.getElementById("btn-close-login")?.addEventListener("click", () => {
+      loginModal?.classList.add("hidden");
+    });
+    loginModal?.addEventListener("click", (e) => {
+      if (e.target === loginModal) loginModal.classList.add("hidden");
+    });
+
+    document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.activeAuthTab = btn.dataset.authTab;
+        setFeedback("");
+        renderAuthUI();
+      });
+    });
+
+    authForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!this.accountManager) return;
+      const username = authUsername?.value || "";
+      const passcode = authPasscode?.value || "";
+      const res =
+        this.activeAuthTab === "register"
+          ? this.accountManager.registerLocalAccount({
+              username,
+              passcode,
+              keepGuestProgress: authKeepCheck?.checked !== false,
+            })
+          : this.accountManager.signIn({ username, passcode });
+
+      if (!res.ok) {
+        setFeedback(res.error);
+        return;
+      }
+      if (authPasscode) authPasscode.value = "";
+      setFeedback(
+        this.activeAuthTab === "register"
+          ? `Created & signed into ${res.account.username} on this device.`
+          : `Welcome back, ${res.account.username}!`,
+        true
+      );
+      this.showToast(`Signed in: ${res.account.username}`, "gold");
+      renderAuthUI();
+    });
+
+    document.getElementById("btn-export-save")?.addEventListener("click", () => {
+      if (!this.accountManager) return;
+      const payload = this.accountManager.exportSavePayload();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `wolf-territory-${(payload.account?.username || "save").toLowerCase()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback("Downloaded JSON backup to your device.", true);
+    });
+
+    document.getElementById("input-import-save")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !this.accountManager) return;
+      const text = await file.text();
+      const res = this.accountManager.importSavePayload(text);
+      if (res.ok) {
+        setFeedback("Imported save onto this device cleanly!", true);
+        renderAuthUI();
+      } else {
+        setFeedback(res.error);
+      }
+      e.target.value = "";
+    });
+
+    document.getElementById("btn-open-privacy")?.addEventListener("click", () => {
+      privacyModal?.classList.remove("hidden");
+    });
+    document.getElementById("btn-close-privacy")?.addEventListener("click", () => {
+      privacyModal?.classList.add("hidden");
+    });
+    privacyModal?.addEventListener("click", (e) => {
+      if (e.target === privacyModal) privacyModal.classList.add("hidden");
+    });
+
+    this.accountManager?.onChange(() => renderAuthUI());
+    renderAuthUI();
   }
 
   closeSettingsModal() {
@@ -378,6 +583,28 @@ export class HudUI {
         e.preventDefault();
         this.toggleRpgDrawer();
       } else if (code === "Escape" || code === "KeyP") {
+        if (code === "Escape") {
+          const loginModal = document.getElementById("login-modal");
+          const privacyModal = document.getElementById("privacy-modal");
+          const lightbox = document.getElementById("media-lightbox");
+          if (lightbox && !lightbox.classList.contains("hidden")) {
+            this.archive.closeLightbox();
+            return;
+          }
+          if (loginModal && !loginModal.classList.contains("hidden")) {
+            loginModal.classList.add("hidden");
+            return;
+          }
+          if (privacyModal && !privacyModal.classList.contains("hidden")) {
+            privacyModal.classList.add("hidden");
+            return;
+          }
+          if (this.settingsOpen) {
+            this.closeSettingsModal();
+            if (this.mechanic.getState().screen === "play") this.mechanic.resumeGame();
+            return;
+          }
+        }
         const st = this.mechanic.getState();
         if (st.screen !== "play") return;
         if (this.settingsOpen || st.paused) {

@@ -3,8 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Wolf Territory — The Wolf 3D RPG Simulator</title>
-    <link rel="icon" href="assets/brand/favicon.ico" />
+    <title>Wolf Territory — 3D Wolf RPG Simulator</title>
+    <link rel="icon" type="image/png" href="assets/brand/wolf-favicon.png" />
+    <link rel="shortcut icon" href="assets/brand/favicon.ico" />
     <link rel="stylesheet" href="style.css" />
     <script type="importmap">
       {
@@ -22,28 +23,35 @@
       <div id="floating-layer" aria-hidden="true"></div>
       <div id="toast-stack" aria-live="polite"></div>
 
-      <!-- 1. TITLE / SPLASH SCREEN (Inspired by The Wolf Launch Art) -->
+      <!-- 1. TITLE / SPLASH SCREEN (Custom Uploaded Art Assets) -->
       <section id="title-screen" class="overlay-screen splash-bg">
         <div class="splash-top-bar">
-          <div class="splash-left-pills">
-            <button id="btn-title-guide" class="btn-glass small">Field Guide &amp; Archive</button>
-            <button id="btn-title-settings" class="btn-glass small">Settings</button>
+          <div class="splash-top-left">
+            <button id="btn-open-login" class="img-btn login-img-btn" aria-label="Log In (Local Device Profile)">
+              <img src="assets/brand/btn-login.png" alt="Log In" />
+            </button>
+            <div id="active-account-chip" class="account-chip hidden"></div>
+            <button id="btn-open-privacy" class="img-btn privacy-img-btn" aria-label="Privacy Policy">
+              <img src="assets/brand/btn-privacy.png" alt="Privacy Policy" />
+            </button>
           </div>
-          <div class="splash-tag">3D OPEN-WORLD &amp; DOMINATION PACK RPG</div>
+
+          <div class="splash-top-right">
+            <button id="btn-title-guide" class="img-btn gamepad-img-btn" title="Field Guide &amp; Archive" aria-label="Field Guide and Archive">
+              <img src="assets/brand/btn-gamepad.png" alt="Field Guide and Controls" />
+            </button>
+            <button id="btn-title-settings" class="round-icon-btn splash-settings-btn" title="Settings" aria-label="Settings">⚙️</button>
+          </div>
         </div>
 
-        <div class="splash-center">
-          <img class="splash-crest" src="assets/brand/wolf-mark.svg" alt="Wolf Crest" width="58" height="58" />
-          <p class="splash-over">ONLINE SIMULATOR STYLE RPG</p>
-          <h1>WOLF TERRITORY</h1>
-          <p class="splash-desc">
-            Step into the paws of a wild alpha. Customize your wolf breed in the Den, unleash Frost Bite
-            &amp; Thunder Strike in Co-Op Valley Hunts, or capture glowing beacons in 4v4 Domination.
-          </p>
-          <div class="splash-cta-group">
-            <button id="btn-play-game" class="btn-feather-play">Play</button>
-            <button id="btn-quick-hunt" class="btn-glass">Quick Co-Op Hunt</button>
-          </div>
+        <div class="splash-center-art">
+          <img class="splash-title-logo" src="assets/brand/logo-title.png" alt="The Wolf Territory" />
+        </div>
+
+        <div class="splash-bottom-cta">
+          <button id="btn-play-game" class="img-btn play-img-btn" aria-label="Play Wolf Territory">
+            <img src="assets/brand/btn-play.png" alt="Play" />
+          </button>
         </div>
       </section>
 
@@ -352,6 +360,75 @@
           <div class="modal-actions">
             <button id="btn-resume-game" class="btn-gold">Resume</button>
             <button id="btn-reset-save" class="btn-danger">Reset Save</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Local On-Device Login & Pack Profile Modal -->
+      <div id="login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-title">
+        <div class="modal-card login-modal-card">
+          <div class="modal-head-row">
+            <h2 id="login-title">Local Device Pack Login</h2>
+            <button id="btn-close-login" type="button" class="btn-glass small">Close</button>
+          </div>
+          <p class="local-storage-note">
+            Your profiles, wolf breeds, CP, coins, and quest saves are stored 100% locally on your own device (browser storage + optional JSON backup). Nothing is sent to any external server.
+          </p>
+
+          <div id="login-active-banner" class="active-profile-banner hidden"></div>
+
+          <div class="login-tabs">
+            <button type="button" class="tab-btn active" data-auth-tab="signin">Sign In</button>
+            <button type="button" class="tab-btn" data-auth-tab="register">Create Profile</button>
+            <button type="button" class="tab-btn" data-auth-tab="backup">Device Backup</button>
+          </div>
+
+          <form id="auth-form" class="auth-form">
+            <label class="auth-field">
+              <span>Pack Username</span>
+              <input id="auth-username" type="text" maxlength="20" placeholder="e.g. FenrirAlpha" required />
+            </label>
+            <label class="auth-field">
+              <span>Device Passcode (optional)</span>
+              <input id="auth-passcode" type="password" maxlength="24" placeholder="Leave blank for 1-tap quick switch" />
+            </label>
+            <label id="auth-keep-row" class="toggle-row hidden">
+              <span>Keep current guest progress inside new profile</span>
+              <input id="auth-keep-guest" type="checkbox" checked />
+            </label>
+            <div id="auth-feedback" class="auth-feedback hidden"></div>
+            <button id="btn-auth-submit" type="submit" class="btn-gold">Sign In on This Device</button>
+          </form>
+
+          <div id="auth-backup-panel" class="backup-panel hidden">
+            <p class="local-storage-note">Download your active pack progress as a file on your device, or restore from a saved JSON backup.</p>
+            <div class="backup-actions">
+              <button id="btn-export-save" class="btn-gold small" type="button">Download Save (.json)</button>
+              <label class="btn-secondary small file-import-lbl">
+                Import Save (.json)
+                <input id="input-import-save" type="file" accept="application/json,.json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="saved-profiles-section">
+            <h3>Saved Profiles on This Device</h3>
+            <div id="saved-profiles-list" class="profiles-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Privacy Policy Modal -->
+      <div id="privacy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
+        <div class="modal-card">
+          <div class="modal-head-row">
+            <h2 id="privacy-title">Privacy Policy (Local Device Storage)</h2>
+            <button id="btn-close-privacy" type="button" class="btn-glass small">Close</button>
+          </div>
+          <div class="privacy-body">
+            <p><strong>100% Client-Side &amp; On-Device:</strong> Wolf Territory stores all account profiles, salted passcodes, wolf customizations, currencies, settings, and quest progress directly on your own device via browser <code>localStorage</code>.</p>
+            <p><strong>No Remote Accounts or Tracking:</strong> No personal data, passwords, analytics cookies, or save telemetry are transmitted to or stored on any external server.</p>
+            <p><strong>Full Control:</strong> You can export your save file to disk, switch profiles, or delete any local profile at any time inside the Log In menu or Settings.</p>
           </div>
         </div>
       </div>
