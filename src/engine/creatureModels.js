@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
 const SHADOW_CAST = true;
 
@@ -219,6 +220,24 @@ export function applyWolfBreedMaterials(rig, breed) {
   } else {
     matScar.emissiveIntensity = 0;
     matScar.opacity = 0;
+  }
+
+  if (rig.customGlbRoot && breed.primary != null) {
+    const blendTint = new THREE.Color(0xffffff).lerp(new THREE.Color(breed.primary), 0.34);
+    rig.customGlbRoot.traverse((child) => {
+      if (child.isMesh && child.material && child.material.color) {
+        child.material.color.copy(blendTint);
+        if (child.material.emissive) {
+          if (breed.auraColor) {
+            child.material.emissive.setHex(breed.auraColor);
+            child.material.emissiveIntensity = 0.14;
+          } else {
+            child.material.emissive.setHex(0x000000);
+            child.material.emissiveIntensity = 0;
+          }
+        }
+      }
+    });
   }
 }
 
@@ -501,20 +520,25 @@ export function buildBearRig() {
   return { root, body, headPivot, tailPivot, legs: { fl, fr, bl, br }, baseBodyY: 1.05 };
 }
 
-let _manifestPaths = null;
+let _manifestPromise = null;
+const _glbTemplateCache = new Map();
+
 async function getCreatureGlbManifestSet() {
-  if (_manifestPaths) return _manifestPaths;
-  _manifestPaths = new Set();
-  try {
-    const resp = await fetch("assets/manifest.json");
-    if (!resp.ok) return _manifestPaths;
-    const text = await resp.text();
-    const matches = text.match(/models\/creatures\/[a-zA-Z0-9_-]+\.glb/g);
-    if (matches) matches.forEach((m) => _manifestPaths.add(m));
-  } catch {
-    // Ignore
-  }
-  return _manifestPaths;
+  if (_manifestPromise) return _manifestPromise;
+  _manifestPromise = (async () => {
+    const paths = new Set();
+    try {
+      const resp = await fetch("assets/manifest.json");
+      if (!resp.ok) return paths;
+      const text = await resp.text();
+      const matches = text.match(/models\/creatures\/[a-zA-Z0-9_-]+\.glb/g);
+      if (matches) matches.forEach((m) => paths.add(m));
+    } catch {
+      // Ignore
+    }
+    return paths;
+  })();
+  return _manifestPromise;
 }
 
 export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1.15) {
@@ -523,28 +547,116 @@ export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1
   try {
     const available = await getCreatureGlbManifestSet();
     if (!available.has(relPath)) return null;
-    const gltf = await gltfLoader.loadAsync(`assets/${relPath}`);
-    const scene = gltf.scene;
-    const box = new THREE.Box3().setFromObject(scene);
+
+    if (!_glbTemplateCache.has(relPath)) {
+      _glbTemplateCache.set(
+        relPath,
+        gltfLoader.loadAsync(`assets/${relPath}`).catch((err) => {
+          _glbTemplateCache.delete(relPath);
+          throw err;
+        })
+      );
+    }
+    const gltf = await _glbTemplateCache.get(relPath);
+    const cloned = SkeletonUtils.clone(gltf.scene);
+
+    // Clone materials per entity so breed/rival tinting stays independent
+    cloned.traverse((child) => {
+      if (child.isMesh && child.material) {
+        child.material = Array.isArray(child.material)
+          ? child.material.map((m) => m.clone())
+          : child.material.clone();
+      }
+    });
+
+    // Align +X-facing quadrupeds onto Three.js +Z forward axis
+    const rawBox = new THREE.Box3().setFromObject(cloned);
+    const rawSize = new THREE.Vector3();
+    rawBox.getSize(rawSize);
+    if (rawSize.x > rawSize.z * 1.15) {
+      cloned.rotation.y = -Math.PI * 0.5;
+    }
+
+    const wrapper = new THREE.Group();
+    wrapper.add(cloned);
+    wrapper.updateMatrixWorld(true);
+
+    const orientedBox = new THREE.Box3().setFromObject(wrapper);
     const size = new THREE.Vector3();
-    box.getSize(size);
-    if (size.y > 0.01) scene.scale.setScalar(targetHeight / size.y);
-    const postBox = new THREE.Box3().setFromObject(scene);
-    scene.position.y -= postBox.min.y;
-    markShadows(scene);
-    const mixer = gltf.animations && gltf.animations.length ? new THREE.AnimationMixer(scene) : null;
+    orientedBox.getSize(size);
+    if (size.y > 0.01) {
+      wrapper.scale.setScalar(targetHeight / size.y);
+      wrapper.updateMatrixWorld(true);
+    }
+
+    const postBox = new THREE.Box3().setFromObject(wrapper);
+    wrapper.position.y -= postBox.min.y;
+    markShadows(wrapper);
+
+    const mixer = gltf.animations && gltf.animations.length ? new THREE.AnimationMixer(cloned) : null;
     const actions = {};
     if (mixer) {
-      for (const clip of gltf.animations) actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
+      for (const clip of gltf.animations) {
+        actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
+      }
     }
-    return { customGlbRoot: scene, mixer, actions };
+    const initialName = actions.idle ? "idle" : Object.keys(actions)[0] || null;
+    if (initialName && actions[initialName]) {
+      actions[initialName].play();
+    }
+
+    return { customGlbRoot: wrapper, mixer, actions, activeActionName: initialName };
   } catch {
     return null;
   }
 }
 
-export function animateQuadrupedRig(rig, { speed = 0, time = 0, resting = false, howlTimer = 0, pouncing = false, biteAnim = 0 }) {
-  if (!rig || rig.customGlbRoot) return;
+export function animateQuadrupedRig(rig, { speed = 0, time = 0, dt = 0, resting = false, howlTimer = 0, pouncing = false, biteAnim = 0 }) {
+  if (!rig) return;
+  if (rig.customGlbRoot) {
+    const actions = rig.actions || {};
+    let nextName = "idle";
+    if (pouncing && actions.jump) nextName = "jump";
+    else if (speed > 6.5 && actions.run) nextName = "run";
+    else if (speed > 0.35 && actions.walk) nextName = "walk";
+    else if (speed > 0.35 && actions.run) nextName = "run";
+
+    if (!actions[nextName]) {
+      nextName = actions.idle ? "idle" : Object.keys(actions)[0] || null;
+    }
+
+    if (nextName && nextName !== rig.activeActionName && actions[nextName]) {
+      const prevAction = rig.activeActionName ? actions[rig.activeActionName] : null;
+      const nextAction = actions[nextName];
+      nextAction.reset();
+      nextAction.setEffectiveWeight(1);
+      nextAction.play();
+      if (prevAction && prevAction !== nextAction) {
+        prevAction.crossFadeTo(nextAction, 0.18, true);
+      }
+      rig.activeActionName = nextName;
+    }
+
+    const curAction = rig.activeActionName ? actions[rig.activeActionName] : null;
+    if (curAction) {
+      if (rig.activeActionName === "walk") {
+        curAction.timeScale = Math.max(0.75, Math.min(1.8, speed * 0.24));
+      } else if (rig.activeActionName === "run") {
+        curAction.timeScale = Math.max(0.85, Math.min(1.65, speed * 0.12));
+      } else {
+        curAction.timeScale = resting ? 0.45 : 1.0;
+      }
+    }
+
+    if (rig.mixer && dt > 0) {
+      rig.mixer.update(dt);
+    }
+
+    // Subtle procedural pose accents for howl, bite, and rest
+    const baseTilt = howlTimer > 0 ? -0.32 : biteAnim > 0 ? Math.sin(biteAnim * 22) * 0.14 : resting ? 0.1 : 0;
+    rig.customGlbRoot.rotation.x = THREE.MathUtils.lerp(rig.customGlbRoot.rotation.x, baseTilt, 0.22);
+    return;
+  }
   const { body, headPivot, tailPivot, legs, baseBodyY } = rig;
 
   if (resting) {

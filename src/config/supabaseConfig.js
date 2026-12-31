@@ -1,13 +1,10 @@
 /**
- * Supabase Cloud Sync Configuration (Public Client Publishable / Anon Key ONLY).
- * Never put your service_role / secret key in frontend code.
- *
- * Fill in your Supabase Project URL and Publishable Key below (or configure via
- * the in-app Cloud Setup cog inside the Login screen to store/test on this device).
+ * Supabase Cloud Sync Configuration (Public Client Publishable Key ONLY).
+ * Project: wolf-territory (nftppabihkpqudepfjgc, ap-south-1)
  */
 export const SUPABASE_CONFIG = {
-  url: "", // e.g. "https://your-project-ref.supabase.co"
-  publishableKey: "", // e.g. "sb_publishable_..." or legacy anon key
+  url: "https://nftppabihkpqudepfjgc.supabase.co",
+  publishableKey: "sb_publishable_85MlsOIrEezEhVXtEv3cVA_qCFBvEa_",
 };
 
 const CUSTOM_CFG_KEY = "wolf_territory_supabase_cfg_v1";

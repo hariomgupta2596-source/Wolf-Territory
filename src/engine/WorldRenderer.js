@@ -413,6 +413,7 @@ export class WorldRenderer {
 
     this.denWolfRig = buildWolfRig({ scale: 1.16 });
     this.denScene.add(this.denWolfRig.root);
+    this._attachOptionalGlb(this.denWolfRig, "wolf", 1.24);
   }
 
   _buildEntities() {
@@ -441,12 +442,15 @@ export class WorldRenderer {
       });
       this.scene.add(rig.root);
       this._entityRigs.set(mate.id, rig);
+      this._attachOptionalGlb(rig, "wolf", 1.04, idx === 0 ? 0xdce4f0 : 0xc6d5e8);
     });
 
     for (const item of st.prey) {
       let rig;
-      if (item.type === "deer") rig = buildDeerRig();
-      else if (item.type === "boar") rig = buildBoarRig();
+      if (item.type === "deer") {
+        rig = buildDeerRig();
+        this._attachOptionalGlb(rig, "deer", 1.58);
+      } else if (item.type === "boar") rig = buildBoarRig();
       else if (item.type === "bison") rig = buildBisonRig();
       else if (item.type === "bear") rig = buildBearRig();
       else rig = buildHareRig();
@@ -466,6 +470,7 @@ export class WorldRenderer {
       });
       this.scene.add(rig.root);
       this._entityRigs.set(rival.id, rig);
+      this._attachOptionalGlb(rig, "wolf", rival.isBoss ? 1.44 : 1.12, rival.isBoss ? 0xb46868 : 0x8e868c);
 
       const tRing = new THREE.Mesh(
         new THREE.RingGeometry(1.1, 1.5, 28),
@@ -498,13 +503,25 @@ export class WorldRenderer {
     applyWolfBreedMaterials(this.denWolfRig, breed);
   }
 
-  async _attachOptionalGlb(rig, typeKey, height) {
-    const custom = await tryLoadCustomCreatureGlb(this.gltfLoader, typeKey, height);
+  async _attachOptionalGlb(rig, typeKey, height, tintHex = null) {
+    const parentScale = rig.root.scale?.y || 1;
+    const custom = await tryLoadCustomCreatureGlb(this.gltfLoader, typeKey, height / parentScale);
     if (!custom) return;
     rig.body.visible = false;
     rig.customGlbRoot = custom.customGlbRoot;
     rig.mixer = custom.mixer;
     rig.actions = custom.actions;
+    rig.activeActionName = custom.activeActionName;
+    if (tintHex != null) {
+      rig.customGlbRoot.traverse((child) => {
+        if (child.isMesh && child.material && child.material.color) {
+          child.material.color.setHex(tintHex);
+        }
+      });
+    } else if (rig === this.denWolfRig || rig === this._entityRigs.get("player")) {
+      const currentBreed = this.mechanic.getState().breed;
+      if (currentBreed) applyWolfBreedMaterials(rig, currentBreed);
+    }
     rig.root.add(custom.customGlbRoot);
   }
 
@@ -829,7 +846,7 @@ export class WorldRenderer {
       this.renderer.setClearColor(0x000000, 0);
       this.denWolfRig.root.position.set(0, 0, 0);
       this.denWolfRig.root.rotation.y = timeSec * 0.42;
-      animateQuadrupedRig(this.denWolfRig, { speed: 0, time: timeSec });
+      animateQuadrupedRig(this.denWolfRig, { speed: 0, time: timeSec, dt: rawDt });
       this.denCamera.position.set(0, 1.52, 4.55);
       this.denCamera.lookAt(0, 0.62, 0);
       this.renderer.render(this.denScene, this.denCamera);
@@ -863,10 +880,10 @@ export class WorldRenderer {
     if (playerRig) {
       playerRig.root.position.set(p.x, p.y, p.z);
       playerRig.root.rotation.y = p.yaw;
-      if (playerRig.mixer) playerRig.mixer.update(dt);
       animateQuadrupedRig(playerRig, {
         speed: p.speed,
         time: timeSec,
+        dt,
         resting: p.resting,
         howlTimer: p.howlTimer,
         pouncing: p.pouncing,
@@ -887,7 +904,7 @@ export class WorldRenderer {
       if (!rig) continue;
       rig.root.position.set(mate.x, mate.y, mate.z);
       rig.root.rotation.y = mate.yaw;
-      animateQuadrupedRig(rig, { speed: mate.speed, time: timeSec + 0.4 });
+      animateQuadrupedRig(rig, { speed: mate.speed, time: timeSec + 0.4, dt });
     }
 
     for (const item of state.prey) {
@@ -897,7 +914,7 @@ export class WorldRenderer {
       if (!item.alive) continue;
       rig.root.position.set(item.x, item.y, item.z);
       rig.root.rotation.y = item.yaw;
-      animateQuadrupedRig(rig, { speed: item.speed, time: timeSec + item.x * 0.1 });
+      animateQuadrupedRig(rig, { speed: item.speed, time: timeSec + item.x * 0.1, dt });
     }
 
     for (const rival of state.rivals) {
@@ -907,7 +924,7 @@ export class WorldRenderer {
       if (!rival.alive) continue;
       rig.root.position.set(rival.x, rival.y, rival.z);
       rig.root.rotation.y = rival.yaw;
-      animateQuadrupedRig(rig, { speed: rival.speed, time: timeSec + 0.7 });
+      animateQuadrupedRig(rig, { speed: rival.speed, time: timeSec + 0.7, dt });
 
       const tRing = this._telegraphRings.get(rival.id);
       if (tRing) {

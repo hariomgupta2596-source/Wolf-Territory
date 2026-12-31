@@ -4547,6 +4547,26 @@
                        "author":  "",
                        "source":  "https://mixkit.co/free-stock-video/yellow-northern-lights-in-norway-4036/",
                        "note":  ""
+                   },
+                   {
+                       "path":  "assets/models/creatures/wolf.glb",
+                       "category":  "models/creatures",
+                       "bytes":  6517172,
+                       "integrity":  "ok",
+                       "license":  "Scenario AI Generated 3D Asset",
+                       "author":  "Scenario",
+                       "source":  "asset_UUWRPbiVZevgLncjPYgnRpsG",
+                       "note":  "Rigged wolf GLB with idle, walk, run, jump animations"
+                   },
+                   {
+                       "path":  "assets/models/creatures/deer.glb",
+                       "category":  "models/creatures",
+                       "bytes":  6263096,
+                       "integrity":  "ok",
+                       "license":  "Scenario AI Generated 3D Asset",
+                       "author":  "Scenario",
+                       "source":  "asset_QAoJXoNrmGAsPmBB481ZpNHA",
+                       "note":  "Rigged stag GLB with idle, walk, run, jump animations"
                    }
                ]
 }

@@ -27,7 +27,7 @@
       <section id="title-screen" class="overlay-screen splash-bg">
         <div class="splash-top-bar">
           <div class="splash-top-left">
-            <button id="btn-open-login" class="img-btn login-img-btn" aria-label="Log In (Local Device Profile)">
+            <button id="btn-open-login" class="img-btn login-img-btn" aria-label="Log In">
               <img src="assets/brand/btn-login.png" alt="Log In" />
             </button>
             <div id="active-account-chip" class="account-chip hidden"></div>
@@ -364,76 +364,69 @@
         </div>
       </div>
 
-      <!-- Visual Cloud / Device Pack Login Modal -->
+      <!-- 21st.dev-Styled Cloud Auth Dialog (Adapted from Sign In Form #7050 & Auth Dialog #5741) -->
       <div id="login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-title">
-        <div class="modal-card login-visual-card">
-          <div class="login-hero">
-            <img class="login-wolf-avatar" src="assets/brand/wolf-favicon.png" alt="Pack Crest" width="54" height="54" />
-            <div class="login-hero-meta">
-              <h2 id="login-title">Pack Account</h2>
-              <span id="cloud-status-pill" class="cloud-pill local">📱 Local Cache</span>
+        <div class="modal-card shadcn-auth-card">
+          <button id="btn-close-login" type="button" class="auth-close-x" aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+
+          <div class="auth-brand-head">
+            <div class="auth-logo-circle">
+              <img src="assets/brand/wolf-favicon.png" alt="Wolf Territory" width="40" height="40" />
             </div>
-            <button id="btn-close-login" type="button" class="round-icon-btn modal-x-btn" aria-label="Close">✕</button>
+            <h2 id="login-title">Welcome back</h2>
+            <p id="login-subtitle" class="auth-subtitle">Sign in with your email to continue your wolf progress on any device.</p>
           </div>
 
-          <div id="login-active-banner" class="active-profile-banner hidden"></div>
+          <!-- Signed-in Account View -->
+          <div id="login-active-banner" class="auth-account-panel hidden"></div>
 
-          <div class="visual-tabs">
-            <button type="button" class="vtab-btn active" data-auth-tab="signin"><span>🔑</span><small>Sign In</small></button>
-            <button type="button" class="vtab-btn" data-auth-tab="register"><span>🐺</span><small>New Wolf</small></button>
-            <button type="button" class="vtab-btn" data-auth-tab="cloud"><span>☁️</span><small>Supabase</small></button>
-            <button type="button" class="vtab-btn" data-auth-tab="backup"><span>💾</span><small>Backup</small></button>
-          </div>
+          <!-- Email + Password Form -->
+          <form id="auth-form" class="shadcn-form">
+            <div id="auth-name-group" class="shadcn-field hidden">
+              <label for="auth-username">Pack Name</label>
+              <div class="shadcn-input-box">
+                <svg class="field-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <input id="auth-username" type="text" maxlength="20" placeholder="FenrirAlpha" autocomplete="nickname" />
+              </div>
+            </div>
 
-          <form id="auth-form" class="auth-form visual-form">
-            <div class="icon-input-wrap">
-              <span class="in-ico" aria-hidden="true">👤</span>
-              <input id="auth-username" type="text" maxlength="64" placeholder="Username or Email" required />
+            <div class="shadcn-field">
+              <label for="auth-email">Email</label>
+              <div class="shadcn-input-box">
+                <svg class="field-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                <input id="auth-email" type="email" maxlength="96" placeholder="you@example.com" autocomplete="email" required />
+              </div>
             </div>
-            <div class="icon-input-wrap">
-              <span class="in-ico" aria-hidden="true">🔒</span>
-              <input id="auth-passcode" type="password" maxlength="48" placeholder="Password (6+ for Cloud)" />
+
+            <div class="shadcn-field">
+              <div class="field-label-row">
+                <label for="auth-passcode">Password</label>
+                <button id="btn-forgot-password" type="button" class="inline-link-btn">Forgot password?</button>
+              </div>
+              <div class="shadcn-input-box">
+                <svg class="field-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <input id="auth-passcode" type="password" minlength="6" maxlength="64" placeholder="Enter your password" autocomplete="current-password" required />
+                <button id="btn-toggle-pw" type="button" class="pw-eye-btn" aria-label="Show or hide password">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
             </div>
-            <label id="auth-keep-row" class="toggle-row compact-toggle hidden">
-              <span>🐾 Keep current wolf stats</span>
+
+            <label id="auth-keep-row" class="shadcn-check-row hidden">
               <input id="auth-keep-guest" type="checkbox" checked />
+              <span>Carry current wolf progress into new account</span>
             </label>
-            <div id="auth-feedback" class="auth-feedback hidden"></div>
-            <button id="btn-auth-submit" type="submit" class="btn-gold visual-submit">🔑 Sign In</button>
+
+            <div id="auth-feedback" class="auth-feedback hidden" role="alert"></div>
+
+            <button id="btn-auth-submit" type="submit" class="shadcn-primary-btn">Sign In</button>
           </form>
 
-          <div id="auth-cloud-panel" class="cloud-panel hidden">
-            <div class="icon-input-wrap">
-              <span class="in-ico" aria-hidden="true">🔗</span>
-              <input id="cloud-url-input" type="url" placeholder="https://xxxxx.supabase.co" />
-            </div>
-            <div class="icon-input-wrap">
-              <span class="in-ico" aria-hidden="true">🗝️</span>
-              <input id="cloud-key-input" type="password" placeholder="Supabase Publishable / Anon Key" />
-            </div>
-            <div class="cloud-btn-row">
-              <button id="btn-connect-cloud" type="button" class="btn-gold small">☁️ Connect Supabase</button>
-              <button id="btn-sync-now" type="button" class="btn-secondary small">⬆️ Push Save</button>
-              <button id="btn-pull-now" type="button" class="btn-secondary small">⬇️ Pull Save</button>
-            </div>
-          </div>
-
-          <div id="auth-backup-panel" class="backup-panel hidden">
-            <div class="backup-visual-grid">
-              <button id="btn-export-save" class="visual-action-tile" type="button">
-                <span>⬇️</span>
-                <strong>Export .JSON</strong>
-              </button>
-              <label class="visual-action-tile file-import-lbl">
-                <span>⬆️</span>
-                <strong>Import .JSON</strong>
-                <input id="input-import-save" type="file" accept="application/json,.json" hidden />
-              </label>
-            </div>
-          </div>
-
-          <div class="saved-profiles-section">
-            <div id="saved-profiles-list" class="visual-profiles-grid"></div>
+          <div id="auth-switch-footer" class="auth-footer-switch">
+            <span id="auth-switch-prompt">Don't have an account?</span>
+            <button id="btn-toggle-auth-mode" type="button" class="inline-link-btn gold">Sign up</button>
           </div>
         </div>
       </div>
@@ -442,13 +435,13 @@
       <div id="privacy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
         <div class="modal-card">
           <div class="modal-head-row">
-            <h2 id="privacy-title">Privacy Policy (Local Device Storage)</h2>
+            <h2 id="privacy-title">Privacy Policy</h2>
             <button id="btn-close-privacy" type="button" class="btn-glass small">Close</button>
           </div>
           <div class="privacy-body">
-            <p><strong>100% Client-Side &amp; On-Device:</strong> Wolf Territory stores all account profiles, salted passcodes, wolf customizations, currencies, settings, and quest progress directly on your own device via browser <code>localStorage</code>.</p>
-            <p><strong>No Remote Accounts or Tracking:</strong> No personal data, passwords, analytics cookies, or save telemetry are transmitted to or stored on any external server.</p>
-            <p><strong>Full Control:</strong> You can export your save file to disk, switch profiles, or delete any local profile at any time inside the Log In menu or Settings.</p>
+            <p><strong>Cloud Accounts &amp; Progress:</strong> When you sign in with Email and Password, your authentication and pack progress (wolf name, breed, level, CP, currencies, and quests) are securely stored in Supabase PostgreSQL with Row-Level Security so only your account can access your save across devices.</p>
+            <p><strong>Guest Play:</strong> If you play without signing in, your session progress stays stored locally in your browser until you create an account.</p>
+            <p><strong>Data Control:</strong> You can sign out or reset your pack progression anytime inside Settings.</p>
           </div>
         </div>
       </div>

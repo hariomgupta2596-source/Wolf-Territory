@@ -119,33 +119,9 @@ test("4v4 Domination Mode captures beacons and increments Blue Pack score", () =
   assert.ok(st.domination.blueScore > 0);
 });
 
-test("LocalAccountManager registers, isolates saves per profile on device, and supports passcode lock", async () => {
-  const storage = createMemoryStorage();
-  const m = new WolfTerritoryMechanic({ storage });
-  const am = new LocalAccountManager(m, storage, { skipAutoCloudInit: true });
-
-  const reg1 = await am.registerLocalAccount({ username: "HariAlpha", passcode: "1234", keepGuestProgress: false });
-  assert.equal(reg1.ok, true);
-  m.setWolfProfile({ breedId: "silver_alpha", name: "SilverKing" });
-
-  const reg2 = await am.registerLocalAccount({ username: "SecondWolf", passcode: "", keepGuestProgress: false });
-  assert.equal(reg2.ok, true);
-  m.setWolfProfile({ breedId: "dhole", name: "RedScout" });
-  assert.equal(m.getState().player.name, "RedScout");
-
-  // Switching to HariAlpha requires passcode
-  const sw = await am.switchToAccountId(reg1.account.id);
-  assert.equal(sw.needsPasscode, true);
-
-  assert.equal((await am.signIn({ username: "HariAlpha", passcode: "wrong" })).ok, false);
-  const okLogin = await am.signIn({ username: "HariAlpha", passcode: "1234" });
-  assert.equal(okLogin.ok, true);
-  assert.equal(m.getState().player.name, "SilverKing");
-  assert.equal(m.getState().breed.id, "silver_alpha");
-});
-
-test("Supabase Cloud mode syncs progress across completely separate devices", async () => {
+test("LocalAccountManager validates email/password inputs and supports Supabase auth + cloud save sync across devices", async () => {
   const cloudRows = new Map();
+  let resetSentTo = null;
   function createMockSupabase(initialUid = null) {
     let uid = initialUid;
     return {
@@ -158,10 +134,17 @@ test("Supabase Cloud mode syncs progress across completely separate devices", as
           const user = { id: uid, email, user_metadata: options?.data || {} };
           return { data: { user, session: { user } }, error: null };
         },
-        async signInWithPassword({ email }) {
+        async signInWithPassword({ email, password }) {
+          if (password === "wrongpw") {
+            return { data: { user: null, session: null }, error: { message: "Invalid login credentials" } };
+          }
           uid = "user_uuid_1";
           const user = { id: uid, email, user_metadata: { username: "CloudWolf" } };
           return { data: { user, session: { user } }, error: null };
+        },
+        async resetPasswordForEmail(email) {
+          resetSentTo = email;
+          return { error: null };
         },
         async signOut() {
           uid = null;
@@ -190,7 +173,7 @@ test("Supabase Cloud mode syncs progress across completely separate devices", as
     };
   }
 
-  // Device 1: Register cloud account, customize wolf, upgrade stat, push to Supabase
+  // Input validation checks
   const storageDevice1 = createMemoryStorage();
   const m1 = new WolfTerritoryMechanic({ storage: storageDevice1 });
   const am1 = new LocalAccountManager(m1, storageDevice1, {
@@ -199,14 +182,32 @@ test("Supabase Cloud mode syncs progress across completely separate devices", as
   });
   am1._cloudReady = true;
 
-  const reg = await am1.registerAccount({ username: "CloudWolf", passcode: "secret99", keepGuestProgress: false });
+  assert.equal((await am1.signUpWithEmail({ email: "bad-email", password: "secret99" })).ok, false);
+  assert.equal((await am1.signUpWithEmail({ email: "pack@test.dev", password: "123" })).ok, false);
+
+  // Device 1: Sign up with Email + Password, customize wolf, upgrade stat, push to Supabase
+  const reg = await am1.signUpWithEmail({
+    email: "pack@test.dev",
+    password: "secret99",
+    username: "CloudWolf",
+    keepGuestProgress: false,
+  });
   assert.equal(reg.ok, true);
   assert.equal(reg.isCloud, true);
+  assert.equal(reg.account.email, "pack@test.dev");
+
   m1.setWolfProfile({ breedId: "silver_alpha", name: "AuroraAlpha" });
   m1.upgradeStat("attackStat");
-  await am1.pushCurrentSaveToCloud();
+  assert.equal(await am1.pushCurrentSaveToCloud(), true);
 
-  // Device 2 (empty localStorage!): Sign into same CloudWolf account -> pulls exact cloud progress
+  const resetRes = await am1.sendPasswordReset("pack@test.dev");
+  assert.equal(resetRes.ok, true);
+  assert.equal(resetSentTo, "pack@test.dev");
+
+  await am1.signOut();
+  assert.equal(am1.getActiveAccount(), null);
+
+  // Device 2 (empty localStorage!): Sign into same Email + Password -> pulls exact cloud progress
   const storageDevice2 = createMemoryStorage();
   const m2 = new WolfTerritoryMechanic({ storage: storageDevice2 });
   const am2 = new LocalAccountManager(m2, storageDevice2, {
@@ -215,7 +216,8 @@ test("Supabase Cloud mode syncs progress across completely separate devices", as
   });
   am2._cloudReady = true;
 
-  const login2 = await am2.signInAccount({ username: "CloudWolf", passcode: "secret99" });
+  assert.equal((await am2.signInWithEmail({ email: "pack@test.dev", password: "wrongpw" })).ok, false);
+  const login2 = await am2.signInWithEmail({ email: "pack@test.dev", password: "secret99" });
   assert.equal(login2.ok, true);
   assert.equal(m2.getState().player.name, "AuroraAlpha");
   assert.equal(m2.getState().breed.id, "silver_alpha");
