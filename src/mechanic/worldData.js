@@ -1,4 +1,4 @@
-export const WORLD_RADIUS = 142;
+export const WORLD_RADIUS = 260;
 export const SAVE_STORAGE_KEY = "wolf_territory_rpg_v3";
 
 export const WEATHER_TYPES = [
@@ -179,6 +179,43 @@ export const LANDMARKS = [
   { id: "sunlit_meadow", name: "Sunlit Clover Meadow", x: 52, z: -36, radius: 16, xp: 90, coins: 65 },
   { id: "whispering_hollow", name: "Whispering Ravine", x: -58, z: -42, radius: 15, xp: 110, coins: 80 },
   { id: "moonlight_crag", name: "Moonlight Crag", x: 68, z: 58, radius: 16, xp: 140, coins: 120 },
+  { id: "redrock_canyon", name: "Redrock Canyon Pass", x: -112, z: 8, radius: 20, xp: 190, coins: 150 },
+  { id: "frostpeak_overlook", name: "Frostpeak Ridge", x: 108, z: -124, radius: 22, xp: 240, coins: 190 },
+];
+
+export const MAP_ZONES = [
+  {
+    id: "green_hills",
+    name: "Green Hills Valley",
+    mode: "coop",
+    tag: "CO-OP • LVL 1+",
+    desc: "Lush pine valleys, clover meadows & Silver River crossings.",
+    spawn: { x: -18, z: 22 },
+  },
+  {
+    id: "redrock_canyon",
+    name: "Redrock Canyons",
+    mode: "coop",
+    tag: "CO-OP • CANYON",
+    desc: "Steep sandstone gorges, cliff passes & towering mountain overlooks.",
+    spawn: { x: -92, z: 16 },
+  },
+  {
+    id: "frostpeak_ridge",
+    name: "Frostpeak Mountains",
+    mode: "coop",
+    tag: "CO-OP • HIGHLAND",
+    desc: "Alpine timberline ridges beneath snow-capped wolf peaks.",
+    spawn: { x: 88, z: -96 },
+  },
+  {
+    id: "domination_crag",
+    name: "Domination Arena",
+    mode: "domination",
+    tag: "4v4 PVP BEACONS",
+    desc: "Capture 3 Glowing Territory Beacons against Crimson Pack.",
+    spawn: { x: -18, z: 22 },
+  },
 ];
 
 export const DOMINATION_BEACONS = [
@@ -272,21 +309,61 @@ export function distanceToRiver(x, z) {
   return Math.abs(x - riverXAt(z));
 }
 
+export function canyonCenterXAt(z) {
+  return -114 + Math.sin(z * 0.021) * 22 + Math.cos(z * 0.009) * 8;
+}
+
+export function distanceToCanyon(x, z) {
+  if (z < -170 || z > 170) return 999;
+  return Math.abs(x - canyonCenterXAt(z));
+}
+
 export function getTerrainHeight(x, z) {
   const rx = riverXAt(z);
   const riverDist = Math.abs(x - rx);
-  const ridge =
-    Math.sin(x * 0.032) * Math.cos(z * 0.031) * 3.1 +
-    Math.sin((x + z) * 0.055) * 1.15 +
-    Math.cos(x * 0.095 - z * 0.075) * 0.45;
+  const canyonDist = distanceToCanyon(x, z);
+
+  // Rolling valley hills + subtle fBm ridges
+  const baseHills =
+    Math.sin(x * 0.026) * Math.cos(z * 0.025) * 3.6 +
+    Math.sin((x + z) * 0.048) * 1.45 +
+    Math.cos(x * 0.088 - z * 0.072) * 0.55;
+
+  // East canyon ridge + West Redrock Canyon gorge walls
+  let canyonDelta = 0;
+  if (canyonDist < 38) {
+    // Canyon pass opening near z in [-5, 35] lets wolves enter freely from Green Hills
+    const passEase = Math.exp(-Math.pow((z - 14) / 22, 2));
+    const wallBump = Math.exp(-Math.pow((canyonDist - 22) / 7.2, 2)) * 18.5 * (1 - 0.72 * passEase);
+    const floorCarve = Math.exp(-Math.pow(canyonDist / 10.5, 2)) * 5.2;
+    canyonDelta = wallBump - floorCarve;
+  }
+
+  // Towering perimeter mountain range (alpine peaks rising smoothly past 128m)
   const distFromCenter = Math.hypot(x, z);
-  const outerRim = Math.max(0, (distFromCenter - 84) * 0.24);
-  const channelCut = Math.exp(-Math.pow(riverDist / 7.5, 2)) * 2.9;
-  return ridge + outerRim - channelCut;
+  let mountainLift = 0;
+  if (distFromCenter > 128) {
+    const t = distFromCenter - 128;
+    const peakWave =
+      0.65 +
+      0.45 * Math.sin(x * 0.045 + z * 0.032) +
+      0.35 * Math.cos(x * 0.082 - z * 0.068);
+    mountainLift = Math.pow(t, 1.16) * 0.34 * Math.max(0.35, peakWave);
+  }
+
+  // Secondary highland massif in North-East (Frostpeak Ridge)
+  const neDist = Math.hypot(x - 115, z + 118);
+  const nePeak = neDist < 68 ? Math.pow(Math.max(0, 1 - neDist / 68), 1.6) * (22 + 8 * Math.sin(x * 0.11) * Math.cos(z * 0.1)) : 0;
+
+  const channelCut = Math.exp(-Math.pow(riverDist / 7.8, 2)) * 3.1;
+  return baseHills + canyonDelta + mountainLift + nePeak - channelCut;
 }
 
 export function getRegionName(x, z) {
   if (distanceToRiver(x, z) < 12) return "Silver Riverbank";
+  if (distanceToCanyon(x, z) < 28) return "Redrock Canyon Gorge";
+  if (Math.hypot(x, z) > 148) return "Frostpeak Mountains";
+  if (x > 70 && z < -65) return "Frostpeak Ridge";
   if (x > 35 && z > 30) return "Moonlight Crag";
   if (x > 25 && z < -15) return "Sunlit Clover Meadow";
   if (x < -30 && z < -15) return "Whispering Ravine";

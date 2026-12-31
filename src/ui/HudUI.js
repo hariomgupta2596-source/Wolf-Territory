@@ -15,10 +15,13 @@ export class HudUI {
 
     this.activeDenRail = "wolf"; // wolf | quests | modes
     this.activeDenSubtab = "customize"; // customize | attributes | skills
+    this.activeMapFilter = "coop"; // coop | domination
     this.activeRpgTab = "attrs"; // attrs | skills | satchel | quests | log
     this.activeAuthTab = "signin"; // signin | register | backup
     this.rpgOpen = false;
     this.settingsOpen = false;
+    this._bootComplete = false;
+    this._skipHistoryPush = false;
 
     this._keys = { forward: false, backward: false, left: false, right: false, sprint: false };
     this._joy = { x: 0, y: 0, active: false, pointerId: null };
@@ -26,6 +29,7 @@ export class HudUI {
     this._cacheElements();
     this._bindEvents();
     this._bindLoginAndPrivacy();
+    this._initRoutingAndBoot();
     this._renderAll(this.mechanic.getState());
   }
 
@@ -187,10 +191,16 @@ export class HudUI {
       });
     });
 
-    document.querySelectorAll("[data-select-mode]").forEach((btn) => {
+    document.querySelectorAll("[data-select-zone]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        this.mechanic.setGameMode(btn.dataset.selectMode);
-        this.mechanic.startGame(btn.dataset.selectMode);
+        this.mechanic.startGame(btn.dataset.selectZone);
+      });
+    });
+
+    document.querySelectorAll("[data-map-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.activeMapFilter = btn.dataset.mapFilter;
+        this._renderDen(this.mechanic.getState());
       });
     });
 
@@ -723,11 +733,112 @@ export class HudUI {
     }
   }
 
+  _routeFromPathname(pathname) {
+    const clean = decodeURIComponent(String(pathname || "/")).toLowerCase().replace(/\/+$/, "") || "/";
+    if (clean === "/wolf-den" || clean === "/wolf den" || clean === "/wolf-dan" || clean === "/wolf dan") {
+      return "den";
+    }
+    if (clean === "/game") {
+      return "play";
+    }
+    return "title";
+  }
+
+  _pathForScreen(screen) {
+    if (screen === "den") return "/wolf-den";
+    if (screen === "play") return "/game";
+    return "/";
+  }
+
+  _syncBrowserRoute(screen) {
+    if (!this._bootComplete || this._skipHistoryPush || typeof window === "undefined") return;
+    const targetPath = this._pathForScreen(screen);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ screen }, "", targetPath);
+    }
+  }
+
+  _initRoutingAndBoot() {
+    const bootEl = document.getElementById("boot-icon-screen");
+    const loadEl = document.getElementById("loading-screen");
+    const fillEl = document.getElementById("loading-bar-fill");
+    const pctEl = document.getElementById("loading-pct");
+    const statusEl = document.getElementById("loading-status-text");
+
+    const targetScreen = this._routeFromPathname(window.location.pathname);
+
+    window.addEventListener("popstate", () => {
+      const next = this._routeFromPathname(window.location.pathname);
+      this._skipHistoryPush = true;
+      if (next === "den") this.mechanic.openDen();
+      else if (next === "play") this.mechanic.startGame();
+      else this.mechanic.openTitle();
+      this._skipHistoryPush = false;
+    });
+
+    const finishBoot = () => {
+      this._bootComplete = true;
+      if (targetScreen === "den") {
+        this._skipHistoryPush = true;
+        this.mechanic.openDen();
+        this._skipHistoryPush = false;
+      } else if (targetScreen === "play") {
+        this._skipHistoryPush = true;
+        this.mechanic.startGame();
+        this._skipHistoryPush = false;
+      } else {
+        this._renderAll(this.mechanic.getState());
+      }
+      loadEl?.classList.add("fade-out");
+      setTimeout(() => loadEl?.classList.add("hidden"), 460);
+    };
+
+    if (!bootEl || !loadEl) {
+      this._bootComplete = true;
+      return;
+    }
+
+    // Step 1: Black game icon splash -> Step 2: loading_bg.jpg progress bar -> Step 3: target page
+    const stages = [
+      { pct: 24, msg: "Checking Pack Archive..." },
+      { pct: 56, msg: "Sculpting Mountains, Rivers & Canyons..." },
+      { pct: 84, msg: "Syncing Cloud Pack Save..." },
+      { pct: 100, msg: "Ready!" },
+    ];
+
+    setTimeout(() => {
+      bootEl.classList.add("fade-out");
+      loadEl.classList.remove("hidden");
+      setTimeout(() => bootEl.classList.add("hidden"), 460);
+
+      // Kick off real warm fetches in background during loading screen
+      fetch("assets/manifest.json").catch(() => {});
+
+      let idx = 0;
+      const tick = () => {
+        const s = stages[idx];
+        if (fillEl) fillEl.style.width = `${s.pct}%`;
+        if (pctEl) pctEl.textContent = `${s.pct}%`;
+        if (statusEl) statusEl.textContent = s.msg;
+        idx += 1;
+        if (idx < stages.length) {
+          setTimeout(tick, 340);
+        } else {
+          setTimeout(finishBoot, 260);
+        }
+      };
+      tick();
+    }, 950);
+  }
+
   _renderAll(st) {
     document.getElementById("game-shell")?.classList.toggle("mode-den", st.screen === "den");
-    this.el.titleScreen?.classList.toggle("hidden", st.screen !== "title");
-    this.el.denScreen?.classList.toggle("hidden", st.screen !== "den");
-    this.el.hudLayer?.classList.toggle("hidden", st.screen !== "play");
+    document.getElementById("game-canvas")?.classList.toggle("hidden", st.screen !== "play");
+    this.el.titleScreen?.classList.toggle("hidden", !this._bootComplete || st.screen !== "title");
+    this.el.denScreen?.classList.toggle("hidden", !this._bootComplete || st.screen !== "den");
+    this.el.hudLayer?.classList.toggle("hidden", !this._bootComplete || st.screen !== "play");
+
+    this._syncBrowserRoute(st.screen);
 
     if (st.screen === "den") this._renderDen(st);
     if (st.screen === "play") this._renderPlayHud(st);
@@ -754,13 +865,16 @@ export class HudUI {
     });
 
     const isWolf = this.activeDenRail === "wolf";
+    const showWolfStudio = isWolf && this.activeDenSubtab === "customize";
+    this.renderer?.setDenStudioVisible?.(showWolfStudio);
+
     document.getElementById("den-subtabs-bar")?.classList.toggle("hidden", !isWolf);
-    this.el.denCustomizePanel?.classList.toggle("hidden", !(isWolf && this.activeDenSubtab === "customize"));
+    this.el.denCustomizePanel?.classList.toggle("hidden", !showWolfStudio);
     this.el.denUpgradePanel?.classList.toggle("hidden", !(isWolf && (this.activeDenSubtab === "attributes" || this.activeDenSubtab === "skills")));
     this.el.denQuestsPanel?.classList.toggle("hidden", this.activeDenRail !== "quests");
     this.el.denModesPanel?.classList.toggle("hidden", this.activeDenRail !== "modes");
 
-    if (isWolf && this.activeDenSubtab === "customize") {
+    if (showWolfStudio) {
       if (this.el.denWolfInput && document.activeElement !== this.el.denWolfInput) {
         this.el.denWolfInput.value = p.name;
       }
@@ -773,6 +887,7 @@ export class HudUI {
       }
       this.el.denBreedDesc.textContent = b.desc;
       this.el.denBreedBonus.textContent = `Coat Perk: ${b.bonus}`;
+      this.renderer?.resize();
     } else if (isWolf && this.el.denUpgradePanel) {
       this.el.denUpgradePanel.innerHTML = this.activeDenSubtab === "attributes"
         ? this._buildAttributesMarkup(st)
@@ -781,8 +896,15 @@ export class HudUI {
     } else if (this.activeDenRail === "quests" && this.el.denQuestsPanel) {
       this.el.denQuestsPanel.innerHTML = this._buildQuestsMarkup(st);
     } else if (this.activeDenRail === "modes" && this.el.denModesPanel) {
-      document.querySelectorAll("[data-select-mode]").forEach((mBtn) => {
-        mBtn.classList.toggle("selected-mode", mBtn.dataset.selectMode === st.gameMode);
+      document.querySelectorAll("[data-map-filter]").forEach((fBtn) => {
+        fBtn.classList.toggle("active", fBtn.dataset.mapFilter === this.activeMapFilter);
+      });
+      document.querySelectorAll("[data-select-zone]").forEach((mBtn) => {
+        const zId = mBtn.dataset.selectZone;
+        const zone = st.mapZones?.find((z) => z.id === zId);
+        const matchesFilter = !zone || zone.mode === this.activeMapFilter;
+        mBtn.classList.toggle("hidden", !matchesFilter);
+        mBtn.classList.toggle("selected-mode", zId === st.selectedMapId);
       });
     }
   }

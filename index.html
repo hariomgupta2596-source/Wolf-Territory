@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <base href="/" />
     <title>Wolf Territory — 3D Wolf RPG Simulator</title>
     <link rel="icon" type="image/png" href="assets/brand/wolf-favicon.png" />
     <link rel="shortcut icon" href="assets/brand/favicon.ico" />
@@ -18,13 +19,34 @@
   </head>
   <body>
     <main id="game-shell">
-      <canvas id="game-canvas" aria-label="Wolf Territory 3D World"></canvas>
+      <canvas id="game-canvas" class="hidden" aria-label="Wolf Territory 3D Open World"></canvas>
 
       <div id="floating-layer" aria-hidden="true"></div>
       <div id="toast-stack" aria-live="polite"></div>
 
-      <!-- 1. TITLE / SPLASH SCREEN (Custom Uploaded Art Assets) -->
-      <section id="title-screen" class="overlay-screen splash-bg">
+      <!-- 0A. BLACK BOOT ICON SPLASH -->
+      <section id="boot-icon-screen" class="boot-icon-screen" aria-label="Launching Wolf Territory">
+        <div class="boot-icon-wrap">
+          <img src="assets/brand/wolf-favicon.png" alt="Wolf Territory Icon" />
+        </div>
+      </section>
+
+      <!-- 0B. LOADING SCREEN WITH loading_bg.jpg -->
+      <section id="loading-screen" class="loading-screen hidden" aria-label="Loading Wolf Territory">
+        <div class="loading-bottom-bar">
+          <div class="loading-title-row">
+            <img src="assets/brand/wolf-favicon.png" alt="" width="34" height="34" />
+            <span id="loading-status-text">Awakening the Pack...</span>
+            <strong id="loading-pct">0%</strong>
+          </div>
+          <div class="loading-track">
+            <div id="loading-bar-fill" class="loading-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1. TITLE / LOGIN & PLAY SCREEN (Custom Uploaded Art Assets) -->
+      <section id="title-screen" class="overlay-screen splash-bg hidden">
         <div class="splash-top-bar">
           <div class="splash-top-left">
             <button id="btn-open-login" class="img-btn login-img-btn" aria-label="Log In">
@@ -82,29 +104,47 @@
 
         <!-- Den Main Frame -->
         <div class="den-frame">
-          <!-- Left Navigation Rail -->
+          <!-- Left Navigation Rail with Custom Art -->
           <nav class="den-rail" aria-label="Den Sections">
-            <button class="rail-btn active" data-den-rail="wolf"><span>🐺</span><small>Wolf</small></button>
-            <button class="rail-btn" data-den-rail="quests"><span>📜</span><small>Quests</small></button>
-            <button class="rail-btn" data-den-rail="modes"><span>⚔️</span><small>Modes</small></button>
-            <button class="rail-btn" data-den-rail="archive"><span>📷</span><small>Archive</small></button>
-            <button class="rail-btn" data-den-rail="settings"><span>⚙️</span><small>Settings</small></button>
+            <button class="rail-btn art-rail-btn active" data-den-rail="wolf" title="Wolf">
+              <img src="assets/brand/rail-wolf.png" alt="Wolf" />
+            </button>
+            <button class="rail-btn art-rail-btn" data-den-rail="quests" title="Quests">
+              <img src="assets/brand/rail-quests.png" alt="Quests" />
+            </button>
+            <button class="rail-btn art-rail-btn" data-den-rail="modes" title="Choose Map &amp; Social">
+              <img src="assets/brand/rail-modes.png" alt="Maps" />
+            </button>
+            <button class="rail-btn" data-den-rail="archive" title="Archive">
+              <span>📷</span><small>Archive</small>
+            </button>
+            <button class="rail-btn art-rail-btn" data-den-rail="settings" title="Settings">
+              <img src="assets/brand/rail-settings.png" alt="Settings" />
+            </button>
           </nav>
 
-          <!-- Center/Right Parchment Stage (Transparent window in center shows 3D Wolf Turntable!) -->
+          <!-- Center/Right Parchment Stage (Isolated from Open World; Wolf preview only in Customize center box!) -->
           <div class="den-stage">
             <div id="den-subtabs-bar" class="den-subtabs">
-              <button class="subtab-btn active" data-den-subtab="customize">Customize</button>
-              <button class="subtab-btn" data-den-subtab="attributes">Attributes</button>
-              <button class="subtab-btn" data-den-subtab="skills">Skills</button>
+              <button class="subtab-img-btn active" data-den-subtab="customize" aria-label="Customize">
+                <img src="assets/brand/tab-customize.png" alt="Customize" />
+              </button>
+              <button class="subtab-img-btn" data-den-subtab="attributes" aria-label="Attributes">
+                <img src="assets/brand/tab-attributes.png" alt="Attributes" />
+              </button>
+              <button class="subtab-img-btn" data-den-subtab="skills" aria-label="Skills">
+                <img src="assets/brand/tab-skills.png" alt="Skills" />
+              </button>
             </div>
 
-            <!-- Customize View: Left Controls + Transparent 3D Wolf Center + Right Breed Lore -->
+            <!-- Customize View: Left Controls + Dedicated Bounded 3D Wolf Studio + Right Breed Lore -->
             <div id="den-panel-customize" class="den-customize-grid">
               <div class="den-left-controls">
                 <label class="den-field">
-                  <span>Enter name</span>
-                  <input id="den-wolf-name" type="text" maxlength="18" value="Wolfie" />
+                  <span class="enter-name-label">Enter name</span>
+                  <div class="enter-name-frame">
+                    <input id="den-wolf-name" type="text" maxlength="18" value="Wolfie" />
+                  </div>
                 </label>
 
                 <div class="den-field">
@@ -117,8 +157,13 @@
               </div>
 
               <div class="den-turntable-gap">
-                <button id="btn-prev-breed" class="breed-arrow left" aria-label="Previous Breed">‹</button>
-                <button id="btn-next-breed" class="breed-arrow right" aria-label="Next Breed">›</button>
+                <canvas id="den-wolf-canvas" aria-label="Wolf Preview Studio"></canvas>
+                <button id="btn-prev-breed" class="breed-arrow img-arrow left" aria-label="Previous Breed">
+                  <img src="assets/brand/btn-prev.png" alt="Previous Breed" />
+                </button>
+                <button id="btn-next-breed" class="breed-arrow img-arrow right" aria-label="Next Breed">
+                  <img src="assets/brand/btn-next.png" alt="Next Breed" />
+                </button>
               </div>
 
               <div class="den-right-breed">
@@ -131,30 +176,50 @@
               </div>
             </div>
 
-            <!-- Attributes & Skills Panel inside Den -->
+            <!-- Attributes & Skills Panel inside Den (Pure Parchment, zero wolf background!) -->
             <div id="den-panel-upgrade" class="den-scroll-panel hidden"></div>
 
             <!-- Quests Panel inside Den -->
             <div id="den-panel-quests" class="den-scroll-panel hidden"></div>
 
-            <!-- Game Mode Selector inside Den -->
-            <div id="den-panel-modes" class="den-modes-grid hidden">
-              <button class="mode-card selected-mode" data-select-mode="coop">
-                <span class="mode-tag">CO-OP OPEN WORLD</span>
-                <h3>Co-Op Valley Hunt</h3>
-                <p>Explore Silver River and Moonlight Crag alongside Ash &amp; Kestrel. Hunt Highland Bison, Grizzly Matriarch, Stags, and Redfang Alpha.</p>
-              </button>
-              <button class="mode-card" data-select-mode="domination">
-                <span class="mode-tag pvp">4v4 PACK ARENA</span>
-                <h3>Domination Beacons</h3>
-                <p>Battle Crimson Pack across 3 Territory Beacons (North Pine, Silver Ford, East Ridge). First pack to 100 Domination points wins bonus Gems!</p>
-              </button>
+            <!-- Choose Map & Co-Op / PvP Mode Selector inside Den -->
+            <div id="den-panel-modes" class="den-choose-map hidden">
+              <div class="choose-map-head">
+                <h2>Choose map</h2>
+                <div class="coop-pvp-switch" role="tablist" aria-label="Mode Filter">
+                  <button type="button" class="mode-pill active" data-map-filter="coop">COOP</button>
+                  <button type="button" class="mode-pill" data-map-filter="domination">PVP</button>
+                </div>
+              </div>
+              <div id="den-maps-row" class="den-maps-grid">
+                <button class="mode-card map-card selected-mode" data-select-zone="green_hills">
+                  <span class="mode-tag">CO-OP • LVL 1+</span>
+                  <h3>Green Hills Valley</h3>
+                  <p>Lush pine valleys, clover meadows &amp; Silver River crossings.</p>
+                </button>
+                <button class="mode-card map-card" data-select-zone="redrock_canyon">
+                  <span class="mode-tag canyon">CO-OP • CANYON</span>
+                  <h3>Redrock Canyons</h3>
+                  <p>Steep sandstone gorges, cliff passes &amp; towering mountain overlooks.</p>
+                </button>
+                <button class="mode-card map-card" data-select-zone="frostpeak_ridge">
+                  <span class="mode-tag alpine">CO-OP • HIGHLAND</span>
+                  <h3>Frostpeak Mountains</h3>
+                  <p>Alpine timberline ridges beneath snow-capped wolf peaks.</p>
+                </button>
+                <button class="mode-card map-card" data-select-zone="domination_crag">
+                  <span class="mode-tag pvp">4v4 PVP BEACONS</span>
+                  <h3>Domination Arena</h3>
+                  <p>Capture 3 Glowing Territory Beacons against Crimson Pack.</p>
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="den-bottom-cta">
           <button id="btn-den-play" class="btn-feather-play">Play</button>
+          <a id="btn-open-game-tab" class="den-newtab-link" href="/game" target="_blank" rel="noopener" title="Launch /game in new browser tab">Open /game Tab ↗</a>
         </div>
       </section>
 

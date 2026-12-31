@@ -1,0 +1,12 @@
+{
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/wolf-den", "destination": "/index.html" },
+    { "source": "/wolf-den/", "destination": "/index.html" },
+    { "source": "/wolf%20den", "destination": "/index.html" },
+    { "source": "/wolf-dan", "destination": "/index.html" },
+    { "source": "/wolf%20dan", "destination": "/index.html" },
+    { "source": "/game", "destination": "/index.html" },
+    { "source": "/game/", "destination": "/index.html" }
+  ]
+}

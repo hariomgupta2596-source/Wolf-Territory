@@ -6,6 +6,7 @@ import { LocalAccountManager } from "./ui/LocalAccountManager.js";
 import { HudUI } from "./ui/HudUI.js";
 
 const canvas = document.getElementById("game-canvas");
+const denCanvas = document.getElementById("den-wolf-canvas");
 
 const mechanic = new WolfTerritoryMechanic({
   storage: typeof window !== "undefined" ? window.localStorage : null,
@@ -15,6 +16,7 @@ const accountManager = new LocalAccountManager(mechanic);
 
 let hud = null;
 const renderer = new WorldRenderer(canvas, mechanic, {
+  denCanvas,
   onFloatingText: (payload) => hud?.spawnFloatingText(payload),
 });
 const audio = new AudioManager(mechanic);

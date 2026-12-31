@@ -3,6 +3,7 @@ import {
   HERB_SPOTS,
   ITEMS_META,
   LANDMARKS,
+  MAP_ZONES,
   PREY_ARCHETYPES,
   QUEST_DEFS,
   RANKS,
@@ -70,6 +71,7 @@ export class WolfTerritoryMechanic {
   _initWorldState() {
     this.screen = "title"; // title | den | play
     this.gameMode = "coop"; // coop | domination
+    this.selectedMapId = "green_hills";
     this.paused = false;
     this.day = 1;
     this.weatherIndex = 0;
@@ -393,6 +395,13 @@ export class WolfTerritoryMechanic {
   }
 
   // Screen & Den commands
+  openTitle() {
+    this.screen = "title";
+    this.paused = false;
+    this._emit("titleOpened", {});
+    this._emitStateChanged();
+  }
+
   openDen() {
     this.screen = "den";
     this.paused = false;
@@ -400,13 +409,35 @@ export class WolfTerritoryMechanic {
     this._emitStateChanged();
   }
 
-  startGame(mode) {
-    if (mode === "coop" || mode === "domination") {
-      this.setGameMode(mode);
+  setMapZone(mapId) {
+    const zone = MAP_ZONES.find((z) => z.id === mapId);
+    if (!zone) return false;
+    this.selectedMapId = zone.id;
+    this.setGameMode(zone.mode);
+    this.player.x = zone.spawn.x;
+    this.player.z = zone.spawn.z;
+    this.player.y = getTerrainHeight(zone.spawn.x, zone.spawn.z);
+    if (Array.isArray(this.pack)) {
+      this.pack.forEach((mate, idx) => {
+        const angle = idx * 2.1 + 1.2;
+        mate.x = zone.spawn.x + Math.cos(angle) * 4.5;
+        mate.z = zone.spawn.z + Math.sin(angle) * 4.5;
+        mate.y = getTerrainHeight(mate.x, mate.z);
+      });
+    }
+    this._emitStateChanged();
+    return true;
+  }
+
+  startGame(modeOrZone) {
+    if (modeOrZone === "coop" || modeOrZone === "domination") {
+      this.setGameMode(modeOrZone);
+    } else if (typeof modeOrZone === "string" && MAP_ZONES.some((z) => z.id === modeOrZone)) {
+      this.setMapZone(modeOrZone);
     }
     this.screen = "play";
     this.paused = false;
-    this._emit("gameStarted", { day: this.day, gameMode: this.gameMode });
+    this._emit("gameStarted", { day: this.day, gameMode: this.gameMode, mapId: this.selectedMapId });
     this._emitStateChanged();
   }
 
@@ -1367,6 +1398,8 @@ export class WolfTerritoryMechanic {
     return {
       screen: this.screen,
       gameMode: this.gameMode,
+      selectedMapId: this.selectedMapId,
+      mapZones: MAP_ZONES,
       paused: this.paused,
       day: this.day,
       weatherIndex: this.weatherIndex,

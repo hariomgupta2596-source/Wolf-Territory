@@ -541,6 +541,20 @@ async function getCreatureGlbManifestSet() {
   return _manifestPromise;
 }
 
+const WOLF_NECK_Y_CORRECTIONS = [
+  ["bone_13", -0.22],
+  ["bone_14", -0.18],
+  ["bone_15", -0.14],
+  ["bone_16", -0.1],
+];
+
+function applyWolfNeckFix(neckBones) {
+  if (!neckBones) return;
+  for (let i = 0; i < neckBones.length; i++) {
+    neckBones[i].bone.rotateY(neckBones[i].yaw);
+  }
+}
+
 export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1.15) {
   if (!gltfLoader) return null;
   const relPath = `models/creatures/${key}.glb`;
@@ -593,6 +607,16 @@ export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1
     wrapper.position.y -= postBox.min.y;
     markShadows(wrapper);
 
+    let neckBones = null;
+    if (key === "wolf") {
+      neckBones = [];
+      for (const [bName, yaw] of WOLF_NECK_Y_CORRECTIONS) {
+        const b = cloned.getObjectByName(bName);
+        if (b) neckBones.push({ bone: b, yaw });
+      }
+      if (!neckBones.length) neckBones = null;
+    }
+
     const mixer = gltf.animations && gltf.animations.length ? new THREE.AnimationMixer(cloned) : null;
     const actions = {};
     if (mixer) {
@@ -603,9 +627,11 @@ export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1
     const initialName = actions.idle ? "idle" : Object.keys(actions)[0] || null;
     if (initialName && actions[initialName]) {
       actions[initialName].play();
+      mixer.update(0);
+      applyWolfNeckFix(neckBones);
     }
 
-    return { customGlbRoot: wrapper, mixer, actions, activeActionName: initialName };
+    return { customGlbRoot: wrapper, mixer, actions, activeActionName: initialName, neckBones };
   } catch {
     return null;
   }
@@ -650,6 +676,7 @@ export function animateQuadrupedRig(rig, { speed = 0, time = 0, dt = 0, resting 
 
     if (rig.mixer && dt > 0) {
       rig.mixer.update(dt);
+      applyWolfNeckFix(rig.neckBones);
     }
 
     // Subtle procedural pose accents for howl, bite, and rest
