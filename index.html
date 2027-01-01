@@ -79,7 +79,7 @@
 
       <!-- 2. WOLF DEN / CUSTOMIZE & MODE HUB (Inspired by Image 7) -->
       <section id="den-screen" class="den-overlay hidden" aria-label="Wolf Den Hub">
-        <!-- Den Top Header -->
+        <!-- Den Top Header (Inspired by Image 4 + Health) -->
         <header class="den-header">
           <div class="unit-card">
             <div class="portrait-ring">
@@ -88,10 +88,22 @@
             </div>
             <div class="unit-meta">
               <div class="unit-top">
-                <strong id="den-lvl">LVL 1</strong>
-                <span class="cp-pill" id="den-cp">CP 340</span>
+                <strong id="den-lvl">🐺 LVL 1</strong>
+                <span class="cp-inline" id="den-cp">🛡️ CP 340</span>
               </div>
-              <div class="xp-slim"><div id="den-xp-fill"></div></div>
+              <div class="unit-id-line">🪪 ID: <strong id="den-player-id">17576</strong></div>
+              <div class="unit-bars-row">
+                <div class="stat-bar-group">
+                  <span class="stat-ico">❤️</span>
+                  <div class="hp-slim"><div id="den-hp-fill"></div></div>
+                  <small id="den-hp-val">450/450</small>
+                </div>
+                <div class="stat-bar-group">
+                  <span class="stat-ico">⭐</span>
+                  <div class="xp-slim"><div id="den-xp-fill"></div></div>
+                  <small id="den-xp-val">0/150</small>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -99,6 +111,7 @@
             <div class="curr-pill"><span class="dot coin"></span><strong id="den-coins">240</strong></div>
             <div class="curr-pill"><span class="dot gem"></span><strong id="den-gems">10</strong></div>
             <div class="curr-pill"><span class="dot shard"></span><strong id="den-shards">1</strong></div>
+            <button id="btn-den-top-shop" class="curr-shop-btn" type="button" title="Open Shop">+ Shop</button>
           </div>
         </header>
 
@@ -114,6 +127,9 @@
             </button>
             <button class="rail-btn art-rail-btn" data-den-rail="modes" title="Choose Map &amp; Social">
               <img src="assets/brand/rail-modes.png" alt="Maps" />
+            </button>
+            <button class="rail-btn" data-den-rail="shop" title="Shop &amp; Platforms">
+              <span>🛍️</span><small>Shop</small>
             </button>
             <button class="rail-btn" data-den-rail="archive" title="Archive">
               <span>📷</span><small>Archive</small>
@@ -137,7 +153,7 @@
               </button>
             </div>
 
-            <!-- Customize View: Left Controls + Dedicated Bounded 3D Wolf Studio + Right Breed Lore -->
+            <!-- Customize View: Borderless Floating Controls + Draggable 3D Wolf Studio + Borderless Breed Lore -->
             <div id="den-panel-customize" class="den-customize-grid">
               <div class="den-left-controls">
                 <label class="den-field">
@@ -148,16 +164,19 @@
                 </label>
 
                 <div class="den-field">
-                  <span>Select Gender</span>
+                  <span class="enter-name-label">Select Gender</span>
                   <div class="gender-group">
                     <button class="gender-btn active" data-gender="male">♂ male</button>
                     <button class="gender-btn" data-gender="female">♀ female</button>
                   </div>
                 </div>
+
+                <div id="den-loadout-summary" class="den-loadout-mini"></div>
               </div>
 
               <div class="den-turntable-gap">
-                <canvas id="den-wolf-canvas" aria-label="Wolf Preview Studio"></canvas>
+                <canvas id="den-wolf-canvas" aria-label="Wolf Preview Studio (Drag to Rotate)"></canvas>
+                <span class="rotate-hint">↔ Drag to rotate wolf</span>
                 <button id="btn-prev-breed" class="breed-arrow img-arrow left" aria-label="Previous Breed">
                   <img src="assets/brand/btn-prev.png" alt="Previous Breed" />
                 </button>
@@ -181,6 +200,17 @@
 
             <!-- Quests Panel inside Den -->
             <div id="den-panel-quests" class="den-scroll-panel hidden"></div>
+
+            <!-- Shop Panel: Skins, Platforms, Gear & Resource Packs -->
+            <div id="den-panel-shop" class="den-shop-panel hidden">
+              <div class="shop-tabs-bar" role="tablist" aria-label="Shop Categories">
+                <button type="button" class="shop-tab-btn active" data-shop-tab="skins">Wolf Skins</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="platforms">Platforms</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="gear">Gear &amp; Equip</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="resources">Coins &amp; Gems</button>
+              </div>
+              <div id="den-shop-body" class="shop-grid-body"></div>
+            </div>
 
             <!-- Choose Map & Co-Op / PvP Mode Selector inside Den -->
             <div id="den-panel-modes" class="den-choose-map hidden">
@@ -218,8 +248,9 @@
         </div>
 
         <div class="den-bottom-cta">
-          <button id="btn-den-play" class="btn-feather-play">Play</button>
-          <a id="btn-open-game-tab" class="den-newtab-link" href="/game" target="_blank" rel="noopener" title="Launch /game in new browser tab">Open /game Tab ↗</a>
+          <button id="btn-den-play" class="img-btn den-play-img-btn" aria-label="Play Game">
+            <img src="assets/brand/btn-play.png" alt="Play" />
+          </button>
         </div>
       </section>
 

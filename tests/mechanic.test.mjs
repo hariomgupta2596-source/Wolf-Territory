@@ -223,3 +223,33 @@ test("LocalAccountManager validates email/password inputs and supports Supabase 
   assert.equal(m2.getState().breed.id, "silver_alpha");
   assert.equal(m2.getState().player.attrs.attackStat, 2);
 });
+
+test("Shop lets players buy resources, platforms, gear, and skins with live stat/CP boosts", () => {
+  const storage = createMemoryStorage();
+  const m = new WolfTerritoryMechanic({ storage });
+  const cp0 = m.getState().player.cp;
+  const hp0 = m.getState().player.maxHealth;
+
+  // Claim starter resource cache + buy coins pouch
+  const claim = m.buyResourcePack("pack_alpha_cache");
+  assert.equal(claim.ok, true);
+  assert.equal(m.buyResourcePack("pack_alpha_cache").ok, false); // one-time guard
+  assert.ok(m.getState().player.coins >= 640);
+
+  // Buy & equip Mossy Forest Mound platform
+  const plat = m.buyOrEquipPlatform("moss_crag");
+  assert.equal(plat.ok, true);
+  assert.equal(m.getState().equippedPlatform, "moss_crag");
+
+  // Buy & equip Ironfang Collar -> increases MaxHP, Claw DMG, and CP
+  const gear = m.buyOrEquipGear("ironfang_collar");
+  assert.equal(gear.ok, true);
+  assert.ok(m.getState().player.maxHealth > hp0);
+  assert.ok(m.getState().player.cp > cp0);
+
+  // Buy & equip Moonlight Spirit skin
+  assert.equal(m.buyResourcePack("pack_coins_pouch").ok, true);
+  const skin = m.buyOrEquipSkin("moonlight_spirit");
+  assert.equal(skin.ok, true);
+  assert.equal(m.getState().breed.id, "moonlight_spirit");
+});

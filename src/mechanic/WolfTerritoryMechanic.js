@@ -1,4 +1,5 @@
 import {
+  DEN_PLATFORMS,
   DOMINATION_BEACONS,
   HERB_SPOTS,
   ITEMS_META,
@@ -7,8 +8,10 @@ import {
   PREY_ARCHETYPES,
   QUEST_DEFS,
   RANKS,
+  RESOURCE_PACKS,
   RIVAL_SPECS,
   SAVE_STORAGE_KEY,
+  SHOP_GEAR,
   SKILL_DEFS,
   WEATHER_TYPES,
   WOLF_BREEDS,
@@ -133,7 +136,15 @@ export class WolfTerritoryMechanic {
       dashCharges: 2,
       dashMaxCharges: 2,
       dashRechargeTimer: 0,
+      playerId: "17576",
     };
+
+    this.equippedPlatform = "stone_runic";
+    this.ownedPlatforms = new Set(["stone_runic"]);
+    this.equippedGear = { collar: null, crest: null, claws: null };
+    this.ownedGear = new Set();
+    this.ownedSkins = new Set(["timber", "frost", "dhole", "shadow", "silver_alpha"]);
+    this.claimedPacks = new Set();
 
     this.cooldowns = {
       claw: 0,
@@ -276,10 +287,27 @@ export class WolfTerritoryMechanic {
     return WOLF_BREEDS.find((b) => b.id === this.player.breedId) || WOLF_BREEDS[0];
   }
 
+  _getGearTotals() {
+    const res = { atk: 0, hp: 0, def: 0, spd: 0 };
+    for (const slot of ["collar", "crest", "claws"]) {
+      const id = this.equippedGear?.[slot];
+      if (!id) continue;
+      const g = SHOP_GEAR.find((item) => item.id === id);
+      if (g) {
+        res.atk += g.atkBonus || 0;
+        res.hp += g.hpBonus || 0;
+        res.def += g.defBonus || 0;
+        res.spd += g.spdBonus || 0;
+      }
+    }
+    return res;
+  }
+
   _recomputeCaps() {
     const p = this.player;
-    const alphaMult = p.breedId === "silver_alpha" ? 1.08 : 1.0;
-    p.maxHealth = Math.round((450 + (p.attrs.healthStat - 1) * 95 + (p.level - 1) * 45) * alphaMult);
+    const gear = this._getGearTotals();
+    const alphaMult = p.breedId === "silver_alpha" || p.breedId === "moonlight_spirit" ? 1.08 : 1.0;
+    p.maxHealth = Math.round((450 + (p.attrs.healthStat - 1) * 95 + (p.level - 1) * 45 + gear.hp) * alphaMult);
     p.health = clamp(p.health, 0, p.maxHealth);
     p.rank = rankForLevel(p.level);
     p.dashMaxCharges = p.skills.shadow_dash >= 3 ? 3 : 2;
@@ -288,37 +316,48 @@ export class WolfTerritoryMechanic {
 
   _computeCp() {
     const p = this.player;
+    const gear = this._getGearTotals();
     const attrTotal =
       p.attrs.healthStat * 28 +
       p.attrs.attackStat * 34 +
       p.attrs.defenseStat * 26 +
       p.attrs.speedStat * 22;
     const skillTotal = Object.values(p.skills).reduce((acc, v) => acc + v * 24, 0);
-    return Math.round(attrTotal + skillTotal + p.level * 55 + (p.breedId === "silver_alpha" ? 45 : 0));
+    const gearTotal = gear.atk * 2.2 + gear.hp * 0.4 + gear.def * 2.5 + gear.spd * 18;
+    const skinBonus = p.breedId === "silver_alpha" ? 45 : p.breedId === "moonlight_spirit" || p.breedId === "emberfang_alpha" ? 75 : 0;
+    return Math.round(attrTotal + skillTotal + gearTotal + p.level * 55 + skinBonus);
   }
 
   _clawDamage() {
     const p = this.player;
-    const breedMult = p.breedId === "dhole" ? 1.1 : p.breedId === "silver_alpha" ? 1.08 : 1.0;
+    const gear = this._getGearTotals();
+    const breedMult =
+      p.breedId === "dhole" ? 1.1 :
+      p.breedId === "emberfang_alpha" ? 1.14 :
+      p.breedId === "moonlight_spirit" ? 1.12 :
+      p.breedId === "silver_alpha" ? 1.08 : 1.0;
     const furyMult = p.furyRemaining > 0 ? 1.35 : 1;
-    return Math.round((56 + (p.attrs.attackStat - 1) * 18 + (p.skills.claw - 1) * 14 + (p.level - 1) * 8) * breedMult * furyMult);
+    return Math.round((56 + (p.attrs.attackStat - 1) * 18 + (p.skills.claw - 1) * 14 + (p.level - 1) * 8 + gear.atk) * breedMult * furyMult);
   }
 
   _frostDamage() {
     const p = this.player;
-    const breedMult = p.breedId === "frost" ? 1.12 : p.breedId === "silver_alpha" ? 1.08 : 1.0;
-    return Math.round((105 + (p.attrs.attackStat - 1) * 24 + (p.skills.frost_bite - 1) * 28) * breedMult);
+    const gear = this._getGearTotals();
+    const breedMult = p.breedId === "frost" || p.breedId === "moonlight_spirit" ? 1.12 : p.breedId === "silver_alpha" ? 1.08 : 1.0;
+    return Math.round((105 + (p.attrs.attackStat - 1) * 24 + (p.skills.frost_bite - 1) * 28 + gear.atk * 0.9) * breedMult);
   }
 
   _thunderDamage() {
     const p = this.player;
-    return Math.round(135 + (p.attrs.attackStat - 1) * 28 + (p.skills.thunder_storm - 1) * 34);
+    const gear = this._getGearTotals();
+    return Math.round(135 + (p.attrs.attackStat - 1) * 28 + (p.skills.thunder_storm - 1) * 34 + gear.atk);
   }
 
   _moveSpeedCap() {
     const p = this.player;
-    const breedMult = p.breedId === "timber" ? 1.05 : p.breedId === "silver_alpha" ? 1.04 : 1.0;
-    return (10.8 + (p.attrs.speedStat - 1) * 0.95) * breedMult;
+    const gear = this._getGearTotals();
+    const breedMult = p.breedId === "timber" ? 1.05 : p.breedId === "silver_alpha" || p.breedId === "moonlight_spirit" ? 1.04 : 1.0;
+    return (10.8 + (p.attrs.speedStat - 1) * 0.95 + gear.spd) * breedMult;
   }
 
   _addLog(text) {
@@ -360,6 +399,12 @@ export class WolfTerritoryMechanic {
         quests: { ...this.quests },
         completedQuests: [...this.completedQuests],
         stats: { ...this.stats },
+        equippedPlatform: this.equippedPlatform,
+        ownedPlatforms: [...this.ownedPlatforms],
+        equippedGear: { ...this.equippedGear },
+        ownedGear: [...this.ownedGear],
+        ownedSkins: [...this.ownedSkins],
+        claimedPacks: [...this.claimedPacks],
       };
       this._storage.setItem(this._storageKey, JSON.stringify(payload));
     } catch {
@@ -389,6 +434,13 @@ export class WolfTerritoryMechanic {
       if (data.quests) this.quests = { ...this.quests, ...data.quests };
       if (Array.isArray(data.completedQuests)) this.completedQuests = new Set(data.completedQuests);
       if (data.stats) this.stats = { ...this.stats, ...data.stats };
+      if (data.equippedPlatform) this.equippedPlatform = data.equippedPlatform;
+      if (Array.isArray(data.ownedPlatforms)) this.ownedPlatforms = new Set(data.ownedPlatforms);
+      if (data.equippedGear) this.equippedGear = { ...this.equippedGear, ...data.equippedGear };
+      if (Array.isArray(data.ownedGear)) this.ownedGear = new Set(data.ownedGear);
+      if (Array.isArray(data.ownedSkins)) this.ownedSkins = new Set(data.ownedSkins);
+      if (Array.isArray(data.claimedPacks)) this.claimedPacks = new Set(data.claimedPacks);
+      this._recomputeCaps();
     } catch {
       // Ignore corrupt save
     }
@@ -527,10 +579,92 @@ export class WolfTerritoryMechanic {
   }
 
   cycleBreed(delta = 1) {
-    const idx = WOLF_BREEDS.findIndex((b) => b.id === this.player.breedId);
-    const nextIdx = (Math.max(0, idx) + delta + WOLF_BREEDS.length) % WOLF_BREEDS.length;
-    this.setWolfProfile({ breedId: WOLF_BREEDS[nextIdx].id });
-    return WOLF_BREEDS[nextIdx];
+    const unlocked = WOLF_BREEDS.filter((b) => this.ownedSkins.has(b.id));
+    const pool = unlocked.length ? unlocked : WOLF_BREEDS;
+    const idx = pool.findIndex((b) => b.id === this.player.breedId);
+    const nextIdx = (Math.max(0, idx) + delta + pool.length) % pool.length;
+    this.setWolfProfile({ breedId: pool[nextIdx].id });
+    return pool[nextIdx];
+  }
+
+  buyOrEquipPlatform(platformId) {
+    const plat = DEN_PLATFORMS.find((p) => p.id === platformId);
+    if (!plat) return { ok: false, error: "Platform not found." };
+    if (!this.ownedPlatforms.has(platformId)) {
+      if (this.player.coins < (plat.costCoins || 0)) return { ok: false, error: `Need ${plat.costCoins} Coins.` };
+      if (this.player.gems < (plat.costGems || 0)) return { ok: false, error: `Need ${plat.costGems} Gems.` };
+      this.player.coins -= plat.costCoins || 0;
+      this.player.gems -= plat.costGems || 0;
+      this.ownedPlatforms.add(platformId);
+      this._addLog(`Unlocked platform: ${plat.name}!`);
+    }
+    this.equippedPlatform = platformId;
+    this._saveToStorage();
+    this._emit("platformChanged", { platformId });
+    this._emitStateChanged();
+    return { ok: true, equipped: platformId };
+  }
+
+  buyOrEquipGear(gearId) {
+    const gear = SHOP_GEAR.find((g) => g.id === gearId);
+    if (!gear) return { ok: false, error: "Gear not found." };
+    if (!this.ownedGear.has(gearId)) {
+      if (this.player.coins < (gear.costCoins || 0)) return { ok: false, error: `Need ${gear.costCoins} Coins.` };
+      if (this.player.gems < (gear.costGems || 0)) return { ok: false, error: `Need ${gear.costGems} Gems.` };
+      this.player.coins -= gear.costCoins || 0;
+      this.player.gems -= gear.costGems || 0;
+      this.ownedGear.add(gearId);
+      this._addLog(`Acquired gear: ${gear.name}!`);
+    }
+    const prevHp = this.player.maxHealth;
+    this.equippedGear[gear.slot] = this.equippedGear[gear.slot] === gearId ? null : gearId;
+    this._recomputeCaps();
+    if (this.player.maxHealth > prevHp) {
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + (this.player.maxHealth - prevHp));
+    }
+    this._saveToStorage();
+    this._emit("gearChanged", { gearId, equippedGear: { ...this.equippedGear } });
+    this._emitStateChanged();
+    return { ok: true, equipped: this.equippedGear[gear.slot] === gearId };
+  }
+
+  buyOrEquipSkin(skinId) {
+    const skin = WOLF_BREEDS.find((b) => b.id === skinId);
+    if (!skin) return { ok: false, error: "Skin not found." };
+    if (!this.ownedSkins.has(skinId)) {
+      if (this.player.coins < (skin.costCoins || 0)) return { ok: false, error: `Need ${skin.costCoins} Coins.` };
+      if (this.player.gems < (skin.costGems || 0)) return { ok: false, error: `Need ${skin.costGems} Gems.` };
+      this.player.coins -= skin.costCoins || 0;
+      this.player.gems -= skin.costGems || 0;
+      this.ownedSkins.add(skinId);
+      this._addLog(`Unlocked skin: ${skin.name}!`);
+    }
+    this.setWolfProfile({ breedId: skinId });
+    return { ok: true, breedId: skinId };
+  }
+
+  buyResourcePack(packId) {
+    const pack = RESOURCE_PACKS.find((r) => r.id === packId);
+    if (!pack) return { ok: false, error: "Pack not found." };
+    if (pack.oneTime && this.claimedPacks.has(packId)) {
+      return { ok: false, error: "Already claimed this supply cache." };
+    }
+    if (this.player.coins < (pack.costCoins || 0)) return { ok: false, error: `Need ${pack.costCoins} Coins.` };
+    if (this.player.gems < (pack.costGems || 0)) return { ok: false, error: `Need ${pack.costGems} Gems.` };
+    if (this.player.shards < (pack.costShards || 0)) return { ok: false, error: `Need ${pack.costShards} Moon Shards.` };
+
+    this.player.coins -= pack.costCoins || 0;
+    this.player.gems -= pack.costGems || 0;
+    this.player.shards -= pack.costShards || 0;
+    this.player.coins += pack.grantCoins || 0;
+    this.player.gems += pack.grantGems || 0;
+    this.player.shards += pack.grantShards || 0;
+    if (pack.oneTime) this.claimedPacks.add(packId);
+
+    this._addLog(`Purchased ${pack.name}!`);
+    this._saveToStorage();
+    this._emitStateChanged();
+    return { ok: true, pack };
   }
 
   upgradeStat(statName) {
@@ -946,8 +1080,9 @@ export class WolfTerritoryMechanic {
       return;
     }
 
+    const gear = this._getGearTotals();
     const breedDefBoost = p.breedId === "shadow" ? 0.08 : p.breedId === "silver_alpha" ? 0.06 : 0;
-    const armorReduction = clamp((p.attrs.defenseStat - 1) * 0.05 + breedDefBoost, 0, 0.55);
+    const armorReduction = clamp((p.attrs.defenseStat - 1) * 0.05 + gear.def * 0.005 + breedDefBoost, 0, 0.65);
     const finalDmg = Math.max(6, Math.round(amount * (1 - armorReduction)));
     p.health = Math.max(0, p.health - finalDmg);
     p.resting = false;
@@ -1448,6 +1583,15 @@ export class WolfTerritoryMechanic {
       contextPrompt: this._computeContextPrompt(),
       logs: this.logs.slice(0, 12),
       riverXAt,
+      equippedPlatform: this.equippedPlatform,
+      ownedPlatforms: [...this.ownedPlatforms],
+      denPlatforms: DEN_PLATFORMS,
+      equippedGear: { ...this.equippedGear },
+      ownedGear: [...this.ownedGear],
+      shopGear: SHOP_GEAR,
+      ownedSkins: [...this.ownedSkins],
+      claimedPacks: [...this.claimedPacks],
+      resourcePacks: RESOURCE_PACKS,
     };
   }
 

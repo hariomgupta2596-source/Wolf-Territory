@@ -77,6 +77,8 @@ export class WorldRenderer {
     this._hdLoading = false;
     this._openWorldBuilt = false;
     this._denStudioVisible = false;
+    this._denYaw = 0;
+    this._activePlatformId = null;
     this._windUniform = { value: 0 };
     this._lastTime = 0;
 
@@ -601,30 +603,100 @@ export class WorldRenderer {
     rim.position.set(-4, 4, -4);
     this.denScene.add(rim);
 
-    // Sculpted layered stone pedestal centered at origin
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x4b4742, roughness: 0.88 });
-    const darkSlate = new THREE.MeshStandardMaterial({ color: 0x34312d, roughness: 0.92 });
-    const baseSlab = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.78, 0.34, 9), darkSlate);
-    baseSlab.position.y = -0.22;
-    baseSlab.receiveShadow = true;
-    this.denScene.add(baseSlab);
-
-    const topSlab = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.38, 0.16, 8), rockMat);
-    topSlab.position.y = -0.06;
-    topSlab.receiveShadow = true;
-    this.denScene.add(topSlab);
-
-    const runeRim = new THREE.Mesh(
-      new THREE.RingGeometry(1.22, 1.34, 36),
-      new THREE.MeshBasicMaterial({ color: 0xdba54c, side: THREE.DoubleSide, transparent: true, opacity: 0.38 })
-    );
-    runeRim.rotation.x = -Math.PI / 2;
-    runeRim.position.y = 0.02;
-    this.denScene.add(runeRim);
+    this.denPlatformGroup = new THREE.Group();
+    this.denScene.add(this.denPlatformGroup);
+    this.setDenPlatform(this.mechanic.getState().equippedPlatform || "stone_runic");
 
     this.denWolfRig = buildWolfRig({ scale: 1.16 });
     this.denScene.add(this.denWolfRig.root);
     this._attachOptionalGlb(this.denWolfRig, "wolf", 1.24);
+  }
+
+  setDenPlatform(platformId = "stone_runic") {
+    if (!this.denPlatformGroup || this._activePlatformId === platformId) return;
+    this._activePlatformId = platformId;
+    while (this.denPlatformGroup.children.length > 0) {
+      const child = this.denPlatformGroup.children.pop();
+      this.denPlatformGroup.remove(child);
+    }
+
+    const addShadowDisk = (topR, botR, h, segs, color, rough = 0.88, emissive = 0, emInt = 0) => {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: rough, emissive, emissiveIntensity: emInt });
+      const slab = new THREE.Mesh(new THREE.CylinderGeometry(topR, botR, h, segs), mat);
+      slab.position.y = -h * 0.5;
+      slab.receiveShadow = true;
+      slab.castShadow = true;
+      this.denPlatformGroup.add(slab);
+    };
+
+    const addRuneRing = (rIn, rOut, color, opacity = 0.48) => {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(rIn, rOut, 36),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.008;
+      this.denPlatformGroup.add(ring);
+    };
+
+    if (platformId === "moss_crag") {
+      // Low natural rocky mound with grassy tufts inspired by reference art
+      addShadowDisk(0.95, 1.18, 0.14, 10, 0x524c44, 0.92);
+      const mossCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.9, 0.96, 0.04, 12),
+        new THREE.MeshStandardMaterial({ color: 0x3f5e2c, roughness: 0.9 })
+      );
+      mossCap.position.y = -0.015;
+      mossCap.receiveShadow = true;
+      this.denPlatformGroup.add(mossCap);
+
+      const rng = seededRandom(4242);
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x5e584e, roughness: 0.9, flatShading: true });
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+        const dist = 0.78 + rng() * 0.34;
+        const sz = 0.14 + rng() * 0.14;
+        const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(sz, 0), rockMat);
+        boulder.scale.set(1.3, 0.55, 1.1);
+        boulder.position.set(Math.cos(ang) * dist, -0.06, Math.sin(ang) * dist);
+        boulder.rotation.set(rng() * 0.3, rng() * Math.PI, rng() * 0.3);
+        boulder.receiveShadow = true;
+        boulder.castShadow = true;
+        this.denPlatformGroup.add(boulder);
+      }
+      const grassMat = new THREE.MeshStandardMaterial({ color: 0x5b8f3c, roughness: 0.85, side: THREE.DoubleSide });
+      for (let g = 0; g < 22; g++) {
+        const ang = rng() * Math.PI * 2;
+        const dist = 0.62 + rng() * 0.42;
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14 + rng() * 0.08, 3), grassMat);
+        blade.position.set(Math.cos(ang) * dist, 0.04, Math.sin(ang) * dist);
+        blade.rotation.set((rng() - 0.5) * 0.35, rng() * Math.PI, (rng() - 0.5) * 0.35);
+        this.denPlatformGroup.add(blade);
+      }
+    } else if (platformId === "frost_glacier") {
+      addShadowDisk(1.0, 1.2, 0.13, 8, 0x6ba7cc, 0.35, 0x1e5c82, 0.28);
+      addRuneRing(0.92, 1.0, 0x80ecff, 0.6);
+      const iceMat = new THREE.MeshStandardMaterial({ color: 0xa6ecff, roughness: 0.2, metalness: 0.1, emissive: 0x267aa8, emissiveIntensity: 0.35 });
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const shard = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 5), iceMat);
+        shard.position.set(Math.cos(ang) * 0.98, 0.02, Math.sin(ang) * 0.98);
+        shard.rotation.z = -Math.cos(ang) * 0.4;
+        shard.rotation.x = Math.sin(ang) * 0.4;
+        this.denPlatformGroup.add(shard);
+      }
+    } else if (platformId === "redrock_mesa") {
+      addShadowDisk(1.04, 1.22, 0.12, 9, 0x7b4b32, 0.92);
+      addShadowDisk(0.86, 0.98, 0.06, 9, 0x945c3d, 0.9);
+      addRuneRing(0.92, 0.99, 0xf2a154, 0.45);
+    } else if (platformId === "obsidian_altar") {
+      addShadowDisk(1.04, 1.22, 0.14, 8, 0x1a1920, 0.45, 0x3b1218, 0.25);
+      addRuneRing(0.9, 1.0, 0xff5544, 0.65);
+    } else {
+      // Compact stone_runic default (noticeably shorter and sleeker!)
+      addShadowDisk(1.02, 1.18, 0.12, 10, 0x3d3934, 0.88);
+      addRuneRing(0.93, 1.01, 0xdba54c, 0.48);
+    }
   }
 
   _buildEntities() {
@@ -723,7 +795,6 @@ export class WorldRenderer {
     rig.mixer = custom.mixer;
     rig.actions = custom.actions;
     rig.activeActionName = custom.activeActionName;
-    rig.neckBones = custom.neckBones;
     if (tintHex != null) {
       rig.customGlbRoot.traverse((child) => {
         if (child.isMesh && child.material && child.material.color) {
@@ -905,10 +976,17 @@ export class WorldRenderer {
 
   _bindCameraControls() {
     let dragging = false;
+    let draggingDen = false;
     let lastX = 0;
     let lastY = 0;
 
     const onDown = (e) => {
+      if (e.target === this.denCanvas) {
+        draggingDen = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        return;
+      }
       if (e.target !== this.canvas) return;
       dragging = true;
       lastX = e.clientX;
@@ -916,6 +994,13 @@ export class WorldRenderer {
     };
 
     const onMove = (e) => {
+      if (draggingDen) {
+        const dx = e.clientX - lastX;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        this._denYaw += dx * 0.012;
+        return;
+      }
       if (!dragging) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
@@ -927,6 +1012,7 @@ export class WorldRenderer {
 
     const onUp = () => {
       dragging = false;
+      draggingDen = false;
     };
 
     const onWheel = (e) => {
@@ -935,10 +1021,12 @@ export class WorldRenderer {
     };
 
     this.canvas.addEventListener("pointerdown", onDown);
+    if (this.denCanvas) this.denCanvas.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("blur", () => {
       dragging = false;
+      draggingDen = false;
       this.feedback.clear();
     });
     this.canvas.addEventListener("wheel", onWheel, { passive: true });
@@ -1108,11 +1196,13 @@ export class WorldRenderer {
 
     if (state.screen === "den") {
       if (this._denStudioVisible && this.denRenderer && this.denScene && this.denWolfRig) {
+        this.setDenPlatform(state.equippedPlatform || "stone_runic");
         this.denWolfRig.root.position.set(0, 0, 0);
-        this.denWolfRig.root.rotation.y = timeSec * 0.42;
+        this.denWolfRig.root.rotation.y = this._denYaw;
+        if (this.denPlatformGroup) this.denPlatformGroup.rotation.y = this._denYaw;
         animateQuadrupedRig(this.denWolfRig, { speed: 0, time: timeSec, dt: rawDt });
-        this.denCamera.position.set(0, 1.38, 4.1);
-        this.denCamera.lookAt(0, 0.56, 0);
+        this.denCamera.position.set(0, 1.15, 3.85);
+        this.denCamera.lookAt(0, 0.46, 0);
         this.denRenderer.render(this.denScene, this.denCamera);
       }
       return;

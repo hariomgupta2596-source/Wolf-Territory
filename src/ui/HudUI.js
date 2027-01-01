@@ -13,8 +13,9 @@ export class HudUI {
     this.settings = this._loadSettings();
     this._applySettings();
 
-    this.activeDenRail = "wolf"; // wolf | quests | modes
+    this.activeDenRail = "wolf"; // wolf | quests | modes | shop
     this.activeDenSubtab = "customize"; // customize | attributes | skills
+    this.activeShopTab = "skins"; // skins | platforms | gear | resources
     this.activeMapFilter = "coop"; // coop | domination
     this.activeRpgTab = "attrs"; // attrs | skills | satchel | quests | log
     this.activeAuthTab = "signin"; // signin | register | backup
@@ -83,7 +84,11 @@ export class HudUI {
       denPortrait: document.getElementById("den-portrait-img"),
       denLvl: document.getElementById("den-lvl"),
       denCp: document.getElementById("den-cp"),
+      denPlayerId: document.getElementById("den-player-id"),
+      denHpFill: document.getElementById("den-hp-fill"),
+      denHpVal: document.getElementById("den-hp-val"),
       denXpFill: document.getElementById("den-xp-fill"),
+      denXpVal: document.getElementById("den-xp-val"),
       denCoins: document.getElementById("den-coins"),
       denGems: document.getElementById("den-gems"),
       denShards: document.getElementById("den-shards"),
@@ -93,9 +98,12 @@ export class HudUI {
       denBreedFrame: document.getElementById("den-breed-portrait"),
       denBreedDesc: document.getElementById("den-breed-desc"),
       denBreedBonus: document.getElementById("den-breed-bonus"),
+      denLoadoutSummary: document.getElementById("den-loadout-summary"),
       denCustomizePanel: document.getElementById("den-panel-customize"),
       denUpgradePanel: document.getElementById("den-panel-upgrade"),
       denQuestsPanel: document.getElementById("den-panel-quests"),
+      denShopPanel: document.getElementById("den-panel-shop"),
+      denShopBody: document.getElementById("den-shop-body"),
       denModesPanel: document.getElementById("den-panel-modes"),
       // HUD top-left
       hudPortrait: document.getElementById("hud-portrait-img"),
@@ -200,6 +208,19 @@ export class HudUI {
     document.querySelectorAll("[data-map-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.activeMapFilter = btn.dataset.mapFilter;
+        this._renderDen(this.mechanic.getState());
+      });
+    });
+
+    document.getElementById("btn-den-top-shop")?.addEventListener("click", () => {
+      this.activeDenRail = "shop";
+      this.activeShopTab = "resources";
+      this._renderDen(this.mechanic.getState());
+    });
+
+    document.querySelectorAll("[data-shop-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.activeShopTab = btn.dataset.shopTab;
         this._renderDen(this.mechanic.getState());
       });
     });
@@ -850,9 +871,11 @@ export class HudUI {
     if (this.el.denPortrait && this.el.denPortrait.getAttribute("src") !== b.portrait) {
       this.el.denPortrait.setAttribute("src", b.portrait);
     }
-    this.el.denLvl.textContent = `LVL ${p.level}`;
-    this.el.denCp.textContent = `CP ${p.cp.toLocaleString()}`;
-    this._setBar(this.el.denXpFill, null, p.xp, p.xpToNext);
+    this.el.denLvl.textContent = `🐺 LVL ${p.level}`;
+    this.el.denCp.textContent = `🛡️ CP ${p.cp.toLocaleString()}`;
+    if (this.el.denPlayerId) this.el.denPlayerId.textContent = p.playerId || "17576";
+    this._setBar(this.el.denHpFill, this.el.denHpVal, p.health, p.maxHealth);
+    this._setBar(this.el.denXpFill, this.el.denXpVal, p.xp, p.xpToNext);
     this.el.denCoins.textContent = p.coins.toLocaleString();
     this.el.denGems.textContent = p.gems.toLocaleString();
     this.el.denShards.textContent = p.shards.toLocaleString();
@@ -872,6 +895,7 @@ export class HudUI {
     this.el.denCustomizePanel?.classList.toggle("hidden", !showWolfStudio);
     this.el.denUpgradePanel?.classList.toggle("hidden", !(isWolf && (this.activeDenSubtab === "attributes" || this.activeDenSubtab === "skills")));
     this.el.denQuestsPanel?.classList.toggle("hidden", this.activeDenRail !== "quests");
+    this.el.denShopPanel?.classList.toggle("hidden", this.activeDenRail !== "shop");
     this.el.denModesPanel?.classList.toggle("hidden", this.activeDenRail !== "modes");
 
     if (showWolfStudio) {
@@ -887,6 +911,16 @@ export class HudUI {
       }
       this.el.denBreedDesc.textContent = b.desc;
       this.el.denBreedBonus.textContent = `Coat Perk: ${b.bonus}`;
+      if (this.el.denLoadoutSummary) {
+        const plat = st.denPlatforms?.find((pl) => pl.id === st.equippedPlatform);
+        const eqGearNames = ["collar", "crest", "claws"]
+          .map((slot) => st.shopGear?.find((g) => g.id === st.equippedGear?.[slot])?.name)
+          .filter(Boolean);
+        this.el.denLoadoutSummary.innerHTML = `
+          <div class="loadout-chip">🪨 Platform: <strong>${plat ? plat.name : "Stone Runic"}</strong></div>
+          <div class="loadout-chip">⚔️ Gear: <strong>${eqGearNames.length ? eqGearNames.join(" • ") : "None (Visit Shop)"}</strong></div>
+        `;
+      }
       this.renderer?.resize();
     } else if (isWolf && this.el.denUpgradePanel) {
       this.el.denUpgradePanel.innerHTML = this.activeDenSubtab === "attributes"
@@ -895,6 +929,8 @@ export class HudUI {
       this._bindUpgradeButtons(this.el.denUpgradePanel);
     } else if (this.activeDenRail === "quests" && this.el.denQuestsPanel) {
       this.el.denQuestsPanel.innerHTML = this._buildQuestsMarkup(st);
+    } else if (this.activeDenRail === "shop" && this.el.denShopPanel) {
+      this._renderShopPanel(st);
     } else if (this.activeDenRail === "modes" && this.el.denModesPanel) {
       document.querySelectorAll("[data-map-filter]").forEach((fBtn) => {
         fBtn.classList.toggle("active", fBtn.dataset.mapFilter === this.activeMapFilter);
@@ -905,6 +941,133 @@ export class HudUI {
         const matchesFilter = !zone || zone.mode === this.activeMapFilter;
         mBtn.classList.toggle("hidden", !matchesFilter);
         mBtn.classList.toggle("selected-mode", zId === st.selectedMapId);
+      });
+    }
+  }
+
+  _renderShopPanel(st) {
+    if (!this.el.denShopBody) return;
+    document.querySelectorAll("[data-shop-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.shopTab === this.activeShopTab);
+    });
+
+    const formatPrice = (item) => {
+      if (item.costGems > 0) return `${item.costGems} Gems`;
+      if (item.costCoins > 0) return `${item.costCoins.toLocaleString()} Coins`;
+      if (item.costShards > 0) return `${item.costShards} Shards`;
+      return "Free";
+    };
+
+    if (this.activeShopTab === "skins") {
+      const owned = new Set(st.ownedSkins || []);
+      this.el.denShopBody.innerHTML = st.breeds
+        .map((sk) => {
+          const isOwned = owned.has(sk.id);
+          const isEq = st.breed.id === sk.id;
+          return `
+            <div class="shop-card ${isEq ? "equipped" : ""}">
+              <div>
+                <div class="shop-card-top">
+                  <strong>${sk.name}</strong>
+                  <span class="shop-slot-tag">${isEq ? "Equipped" : isOwned ? "Owned" : "Skin"}</span>
+                </div>
+                <p>${sk.bonus} — ${sk.desc}</p>
+              </div>
+              <div class="shop-card-foot">
+                <span class="shop-price">${isOwned ? "Unlocked" : formatPrice(sk)}</span>
+                <button class="btn-gold small" data-buy-skin="${sk.id}" ${isEq ? "disabled" : ""}>${isEq ? "Active" : isOwned ? "Equip" : "Buy & Equip"}</button>
+              </div>
+            </div>`;
+        })
+        .join("");
+      this.el.denShopBody.querySelectorAll("[data-buy-skin]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = this.mechanic.buyOrEquipSkin(btn.dataset.buySkin);
+          this.showToast(r.ok ? "Wolf skin updated!" : r.error, r.ok ? "gold" : "info");
+        });
+      });
+    } else if (this.activeShopTab === "platforms") {
+      const owned = new Set(st.ownedPlatforms || []);
+      this.el.denShopBody.innerHTML = (st.denPlatforms || [])
+        .map((pl) => {
+          const isOwned = owned.has(pl.id);
+          const isEq = st.equippedPlatform === pl.id;
+          return `
+            <div class="shop-card ${isEq ? "equipped" : ""}">
+              <div>
+                <div class="shop-card-top">
+                  <strong>${pl.name}</strong>
+                  <span class="shop-slot-tag">${isEq ? "Equipped" : isOwned ? "Owned" : "Base"}</span>
+                </div>
+                <p>${pl.desc}</p>
+              </div>
+              <div class="shop-card-foot">
+                <span class="shop-price">${isOwned ? "Unlocked" : formatPrice(pl)}</span>
+                <button class="btn-gold small" data-buy-plat="${pl.id}" ${isEq ? "disabled" : ""}>${isEq ? "Active" : isOwned ? "Equip" : "Buy & Equip"}</button>
+              </div>
+            </div>`;
+        })
+        .join("");
+      this.el.denShopBody.querySelectorAll("[data-buy-plat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = this.mechanic.buyOrEquipPlatform(btn.dataset.buyPlat);
+          this.showToast(r.ok ? "Den platform equipped!" : r.error, r.ok ? "gold" : "info");
+        });
+      });
+    } else if (this.activeShopTab === "gear") {
+      const owned = new Set(st.ownedGear || []);
+      this.el.denShopBody.innerHTML = (st.shopGear || [])
+        .map((g) => {
+          const isOwned = owned.has(g.id);
+          const isEq = st.equippedGear?.[g.slot] === g.id;
+          return `
+            <div class="shop-card ${isEq ? "equipped" : ""}">
+              <div>
+                <div class="shop-card-top">
+                  <strong>${g.name}</strong>
+                  <span class="shop-slot-tag">${g.slot}</span>
+                </div>
+                <p>${g.desc}</p>
+              </div>
+              <div class="shop-card-foot">
+                <span class="shop-price">${isOwned ? (isEq ? "Equipped" : "Owned") : formatPrice(g)}</span>
+                <button class="btn-gold small" data-buy-gear="${g.id}">${isEq ? "Unequip" : isOwned ? "Equip" : "Buy & Equip"}</button>
+              </div>
+            </div>`;
+        })
+        .join("");
+      this.el.denShopBody.querySelectorAll("[data-buy-gear]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = this.mechanic.buyOrEquipGear(btn.dataset.buyGear);
+          this.showToast(r.ok ? (r.equipped ? "Gear equipped!" : "Gear unequipped.") : r.error, r.ok ? "gold" : "info");
+        });
+      });
+    } else {
+      const claimed = new Set(st.claimedPacks || []);
+      this.el.denShopBody.innerHTML = (st.resourcePacks || [])
+        .map((pk) => {
+          const isClaimed = pk.oneTime && claimed.has(pk.id);
+          return `
+            <div class="shop-card">
+              <div>
+                <div class="shop-card-top">
+                  <strong>${pk.name}</strong>
+                  <span class="shop-slot-tag">Supply</span>
+                </div>
+                <p>${pk.desc}</p>
+              </div>
+              <div class="shop-card-foot">
+                <span class="shop-price">${formatPrice(pk)}</span>
+                <button class="btn-gold small" data-buy-pack="${pk.id}" ${isClaimed ? "disabled" : ""}>${isClaimed ? "Claimed" : pk.costCoins === 0 && pk.costGems === 0 && pk.costShards === 0 ? "Claim" : "Buy"}</button>
+              </div>
+            </div>`;
+        })
+        .join("");
+      this.el.denShopBody.querySelectorAll("[data-buy-pack]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = this.mechanic.buyResourcePack(btn.dataset.buyPack);
+          this.showToast(r.ok ? `Received ${r.pack.name}!` : r.error, r.ok ? "gold" : "info");
+        });
       });
     }
   }
