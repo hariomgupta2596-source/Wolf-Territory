@@ -541,6 +541,20 @@ async function getCreatureGlbManifestSet() {
   return _manifestPromise;
 }
 
+const WOLF_NECK_FIXED_YAWS = [
+  ["bone_13", -0.25],
+  ["bone_14", -0.23],
+  ["bone_15", -0.21],
+  ["bone_16", -0.19],
+];
+
+function applyWolfNeckFix(neckBones) {
+  if (!neckBones) return;
+  for (let i = 0; i < neckBones.length; i++) {
+    neckBones[i].bone.quaternion.copy(neckBones[i].quat);
+  }
+}
+
 export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1.15) {
   if (!gltfLoader) return null;
   const relPath = `models/creatures/${key}.glb`;
@@ -593,6 +607,22 @@ export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1
     wrapper.position.y -= postBox.min.y;
     markShadows(wrapper);
 
+    let neckBones = null;
+    if (key === "wolf") {
+      const yAxis = new THREE.Vector3(0, 1, 0);
+      neckBones = [];
+      for (const [bName, yaw] of WOLF_NECK_FIXED_YAWS) {
+        const b = cloned.getObjectByName(bName);
+        if (b) {
+          neckBones.push({
+            bone: b,
+            quat: new THREE.Quaternion().setFromAxisAngle(yAxis, yaw),
+          });
+        }
+      }
+      if (!neckBones.length) neckBones = null;
+    }
+
     const mixer = gltf.animations && gltf.animations.length ? new THREE.AnimationMixer(cloned) : null;
     const actions = {};
     if (mixer) {
@@ -604,9 +634,10 @@ export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1
     if (initialName && actions[initialName]) {
       actions[initialName].play();
       mixer.update(0);
+      applyWolfNeckFix(neckBones);
     }
 
-    return { customGlbRoot: wrapper, mixer, actions, activeActionName: initialName };
+    return { customGlbRoot: wrapper, mixer, actions, activeActionName: initialName, neckBones };
   } catch {
     return null;
   }
@@ -652,6 +683,7 @@ export function animateQuadrupedRig(rig, { speed = 0, time = 0, dt = 0, resting 
     if (rig.mixer && dt > 0) {
       rig.mixer.update(dt);
     }
+    applyWolfNeckFix(rig.neckBones);
 
     // Subtle procedural pose accents for howl, bite, and rest
     const baseTilt = howlTimer > 0 ? -0.32 : biteAnim > 0 ? Math.sin(biteAnim * 22) * 0.14 : resting ? 0.1 : 0;

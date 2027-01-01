@@ -741,21 +741,54 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .mode-card h3 { font-family: Georgia, serif; color: #ffe7b8; margin-bottom: 8px; }
 .mode-card p { font-size: 0.82rem; color: #dcd0be; line-height: 1.44; }
 
-.den-shop-panel {
-  max-width: 960px;
+/* 21st.dev-Styled Borderless Parchment Shop Modal (Adapted from Dialog #31359 & Modal #45761) */
+.shop-paper-dialog {
+  position: relative;
+  max-width: 900px;
   width: 100%;
-  margin: 0 auto;
+  max-height: 86dvh;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-  flex: 1;
-  background: rgba(28, 18, 11, 0.88);
-  border: 1px solid rgba(226, 182, 110, 0.36);
-  border-radius: 16px;
-  padding: 16px 20px;
-  pointer-events: auto;
+  gap: 16px;
+  border: none;
+  border-radius: 18px;
+  padding: 26px 28px 24px;
+  background:
+    linear-gradient(180deg, rgba(20, 12, 7, 0.24), rgba(12, 7, 4, 0.44)),
+    url("assets/brand/den-parchment.jpg") center/cover no-repeat;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.86);
+  color: #f6ead4;
+  z-index: 1;
 }
+.shop-paper-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.shop-paper-head h2 {
+  font-family: Georgia, serif;
+  font-size: 1.55rem;
+  color: #f8dfa3;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+.shop-paper-sub {
+  font-size: 0.84rem;
+  color: #e4d4b9;
+  margin-top: 2px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+.shop-paper-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.auth-close-x.shop-close-x {
+  position: static;
+  flex-shrink: 0;
+  color: #f2dfc0;
+}
+.shop-close-x:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 .shop-tabs-bar {
   display: flex;
   flex-wrap: wrap;
@@ -763,54 +796,54 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   justify-content: center;
 }
 .shop-tab-btn {
-  padding: 7px 16px;
+  padding: 8px 18px;
   border-radius: 999px;
-  background: rgba(16, 11, 7, 0.8);
-  border: 1px solid rgba(226, 182, 110, 0.32);
-  color: #d8c6a6;
-  font-size: 0.82rem;
+  background: rgba(18, 11, 6, 0.45);
+  border: none;
+  color: #ead8b8;
+  font-size: 0.84rem;
   font-weight: 700;
 }
+.shop-tab-btn:hover { background: rgba(28, 18, 10, 0.68); color: #fff; }
 .shop-tab-btn.active {
   background: linear-gradient(135deg, #f2c361, #c68424);
   color: #161006;
-  border-color: #ffe29f;
 }
 .shop-grid-body {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
-  gap: 12px;
+  gap: 14px;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 4px 4px 6px 2px;
 }
 .shop-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-  background: rgba(16, 11, 8, 0.78);
-  border: 1px solid rgba(226, 182, 110, 0.28);
+  background: rgba(15, 9, 5, 0.46);
+  border: none;
   border-radius: 12px;
-  padding: 14px;
+  padding: 15px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 .shop-card.equipped {
-  border-color: var(--gold);
-  box-shadow: 0 0 18px rgba(238, 184, 82, 0.22);
+  background: rgba(68, 42, 16, 0.62);
+  box-shadow: 0 0 20px rgba(238, 184, 82, 0.28);
 }
 .shop-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.shop-card-top strong { color: #ffe7b8; font-size: 0.94rem; }
+.shop-card-top strong { color: #ffe7b8; font-size: 0.96rem; }
 .shop-slot-tag {
   font-size: 0.68rem;
-  text-transform: uppercase;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(238, 184, 82, 0.16);
+  background: rgba(238, 184, 82, 0.18);
   color: var(--gold);
   font-weight: 700;
 }
-.shop-card p { font-size: 0.8rem; color: #d8ccb8; line-height: 1.4; }
+.shop-card p { font-size: 0.8rem; color: #e2d5bf; line-height: 1.42; }
 .shop-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.shop-price { font-size: 0.8rem; font-weight: 700; color: #f6d47d; }
+.shop-price { font-size: 0.82rem; font-weight: 700; color: #f6d47d; }
 
 .den-bottom-cta {
   position: relative;

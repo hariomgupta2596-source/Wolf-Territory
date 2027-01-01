@@ -13,7 +13,7 @@ export class HudUI {
     this.settings = this._loadSettings();
     this._applySettings();
 
-    this.activeDenRail = "wolf"; // wolf | quests | modes | shop
+    this.activeDenRail = "wolf"; // wolf | quests | modes
     this.activeDenSubtab = "customize"; // customize | attributes | skills
     this.activeShopTab = "skins"; // skins | platforms | gear | resources
     this.activeMapFilter = "coop"; // coop | domination
@@ -21,6 +21,7 @@ export class HudUI {
     this.activeAuthTab = "signin"; // signin | register | backup
     this.rpgOpen = false;
     this.settingsOpen = false;
+    this.shopOpen = false;
     this._bootComplete = false;
     this._skipHistoryPush = false;
 
@@ -102,7 +103,10 @@ export class HudUI {
       denCustomizePanel: document.getElementById("den-panel-customize"),
       denUpgradePanel: document.getElementById("den-panel-upgrade"),
       denQuestsPanel: document.getElementById("den-panel-quests"),
-      denShopPanel: document.getElementById("den-panel-shop"),
+      shopModal: document.getElementById("shop-modal"),
+      shopCoins: document.getElementById("shop-coins"),
+      shopGems: document.getElementById("shop-gems"),
+      shopShards: document.getElementById("shop-shards"),
       denShopBody: document.getElementById("den-shop-body"),
       denModesPanel: document.getElementById("den-panel-modes"),
       // HUD top-left
@@ -213,16 +217,28 @@ export class HudUI {
     });
 
     document.getElementById("btn-den-top-shop")?.addEventListener("click", () => {
-      this.activeDenRail = "shop";
-      this.activeShopTab = "resources";
-      this._renderDen(this.mechanic.getState());
+      this.openShopModal("skins");
+    });
+
+    document.getElementById("btn-close-shop")?.addEventListener("click", () => {
+      this.closeShopModal();
+    });
+
+    this.el.shopModal?.addEventListener("click", (e) => {
+      if (e.target === this.el.shopModal) this.closeShopModal();
     });
 
     document.querySelectorAll("[data-shop-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.activeShopTab = btn.dataset.shopTab;
-        this._renderDen(this.mechanic.getState());
+        this._renderShopPanel(this.mechanic.getState());
       });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.shopOpen) {
+        this.closeShopModal();
+      }
     });
 
     // HUD top & dock controls
@@ -895,7 +911,6 @@ export class HudUI {
     this.el.denCustomizePanel?.classList.toggle("hidden", !showWolfStudio);
     this.el.denUpgradePanel?.classList.toggle("hidden", !(isWolf && (this.activeDenSubtab === "attributes" || this.activeDenSubtab === "skills")));
     this.el.denQuestsPanel?.classList.toggle("hidden", this.activeDenRail !== "quests");
-    this.el.denShopPanel?.classList.toggle("hidden", this.activeDenRail !== "shop");
     this.el.denModesPanel?.classList.toggle("hidden", this.activeDenRail !== "modes");
 
     if (showWolfStudio) {
@@ -918,7 +933,7 @@ export class HudUI {
           .filter(Boolean);
         this.el.denLoadoutSummary.innerHTML = `
           <div class="loadout-chip">🪨 Platform: <strong>${plat ? plat.name : "Stone Runic"}</strong></div>
-          <div class="loadout-chip">⚔️ Gear: <strong>${eqGearNames.length ? eqGearNames.join(" • ") : "None (Visit Shop)"}</strong></div>
+          <div class="loadout-chip">⚔️ Gear: <strong>${eqGearNames.length ? eqGearNames.join(" • ") : "None"}</strong></div>
         `;
       }
       this.renderer?.resize();
@@ -929,8 +944,6 @@ export class HudUI {
       this._bindUpgradeButtons(this.el.denUpgradePanel);
     } else if (this.activeDenRail === "quests" && this.el.denQuestsPanel) {
       this.el.denQuestsPanel.innerHTML = this._buildQuestsMarkup(st);
-    } else if (this.activeDenRail === "shop" && this.el.denShopPanel) {
-      this._renderShopPanel(st);
     } else if (this.activeDenRail === "modes" && this.el.denModesPanel) {
       document.querySelectorAll("[data-map-filter]").forEach((fBtn) => {
         fBtn.classList.toggle("active", fBtn.dataset.mapFilter === this.activeMapFilter);
@@ -943,10 +956,29 @@ export class HudUI {
         mBtn.classList.toggle("selected-mode", zId === st.selectedMapId);
       });
     }
+
+    if (this.shopOpen) {
+      this._renderShopPanel(st);
+    }
+  }
+
+  openShopModal(tab = null) {
+    if (tab) this.activeShopTab = tab;
+    this.shopOpen = true;
+    this.el.shopModal?.classList.remove("hidden");
+    this._renderShopPanel(this.mechanic.getState());
+  }
+
+  closeShopModal() {
+    this.shopOpen = false;
+    this.el.shopModal?.classList.add("hidden");
   }
 
   _renderShopPanel(st) {
     if (!this.el.denShopBody) return;
+    if (this.el.shopCoins) this.el.shopCoins.textContent = st.player.coins.toLocaleString();
+    if (this.el.shopGems) this.el.shopGems.textContent = st.player.gems.toLocaleString();
+    if (this.el.shopShards) this.el.shopShards.textContent = st.player.shards.toLocaleString();
     document.querySelectorAll("[data-shop-tab]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.shopTab === this.activeShopTab);
     });

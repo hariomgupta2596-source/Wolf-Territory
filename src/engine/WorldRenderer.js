@@ -795,6 +795,7 @@ export class WorldRenderer {
     rig.mixer = custom.mixer;
     rig.actions = custom.actions;
     rig.activeActionName = custom.activeActionName;
+    rig.neckBones = custom.neckBones;
     if (tintHex != null) {
       rig.customGlbRoot.traverse((child) => {
         if (child.isMesh && child.material && child.material.color) {

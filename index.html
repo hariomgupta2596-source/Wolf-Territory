@@ -128,9 +128,6 @@
             <button class="rail-btn art-rail-btn" data-den-rail="modes" title="Choose Map &amp; Social">
               <img src="assets/brand/rail-modes.png" alt="Maps" />
             </button>
-            <button class="rail-btn" data-den-rail="shop" title="Shop &amp; Platforms">
-              <span>🛍️</span><small>Shop</small>
-            </button>
             <button class="rail-btn" data-den-rail="archive" title="Archive">
               <span>📷</span><small>Archive</small>
             </button>
@@ -200,17 +197,6 @@
 
             <!-- Quests Panel inside Den -->
             <div id="den-panel-quests" class="den-scroll-panel hidden"></div>
-
-            <!-- Shop Panel: Skins, Platforms, Gear & Resource Packs -->
-            <div id="den-panel-shop" class="den-shop-panel hidden">
-              <div class="shop-tabs-bar" role="tablist" aria-label="Shop Categories">
-                <button type="button" class="shop-tab-btn active" data-shop-tab="skins">Wolf Skins</button>
-                <button type="button" class="shop-tab-btn" data-shop-tab="platforms">Platforms</button>
-                <button type="button" class="shop-tab-btn" data-shop-tab="gear">Gear &amp; Equip</button>
-                <button type="button" class="shop-tab-btn" data-shop-tab="resources">Coins &amp; Gems</button>
-              </div>
-              <div id="den-shop-body" class="shop-grid-body"></div>
-            </div>
 
             <!-- Choose Map & Co-Op / PvP Mode Selector inside Den -->
             <div id="den-panel-modes" class="den-choose-map hidden">
@@ -422,6 +408,37 @@
         </div>
         <div id="archive-body" class="drawer-body"></div>
       </aside>
+
+      <!-- 21st.dev-Styled Borderless Parchment Shop Modal (Adapted from Dialog #31359 & Modal #45761) -->
+      <div id="shop-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shop-modal-title">
+        <div class="shop-paper-dialog">
+          <div class="shop-paper-head">
+            <div>
+              <h2 id="shop-modal-title">Pack Shop</h2>
+              <p class="shop-paper-sub">Unlock skins, 3D platforms, gear, and resources for your pack.</p>
+            </div>
+            <div class="shop-paper-head-right">
+              <div class="currency-strip compact">
+                <div class="curr-pill"><span class="dot coin"></span><strong id="shop-coins">240</strong></div>
+                <div class="curr-pill"><span class="dot gem"></span><strong id="shop-gems">10</strong></div>
+                <div class="curr-pill"><span class="dot shard"></span><strong id="shop-shards">1</strong></div>
+              </div>
+              <button id="btn-close-shop" type="button" class="auth-close-x shop-close-x" aria-label="Close Shop">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="shop-tabs-bar" role="tablist" aria-label="Shop Categories">
+            <button type="button" class="shop-tab-btn active" data-shop-tab="skins">Wolf Skins</button>
+            <button type="button" class="shop-tab-btn" data-shop-tab="platforms">Platforms</button>
+            <button type="button" class="shop-tab-btn" data-shop-tab="gear">Gear &amp; Equip</button>
+            <button type="button" class="shop-tab-btn" data-shop-tab="resources">Coins &amp; Gems</button>
+          </div>
+
+          <div id="den-shop-body" class="shop-grid-body"></div>
+        </div>
+      </div>
 
       <!-- Pause & Settings Modal -->
       <div id="pause-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
