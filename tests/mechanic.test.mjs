@@ -195,6 +195,7 @@ test("LocalAccountManager validates email/password inputs and supports Supabase 
   assert.equal(reg.ok, true);
   assert.equal(reg.isCloud, true);
   assert.equal(reg.account.email, "pack@test.dev");
+  assert.equal(m1.getState().player.name, "CloudWolf");
 
   m1.setWolfProfile({ breedId: "silver_alpha", name: "AuroraAlpha" });
   m1.upgradeStat("attackStat");
@@ -222,6 +223,22 @@ test("LocalAccountManager validates email/password inputs and supports Supabase 
   assert.equal(m2.getState().player.name, "AuroraAlpha");
   assert.equal(m2.getState().breed.id, "silver_alpha");
   assert.equal(m2.getState().player.attrs.attackStat, 2);
+
+  // Signing up with keepGuestProgress=true still prefills wolf name with login Pack Name
+  const storage3 = createMemoryStorage();
+  const m3 = new WolfTerritoryMechanic({ storage: storage3 });
+  const am3 = new LocalAccountManager(m3, storage3, {
+    supabaseClient: createMockSupabase(),
+    skipAutoCloudInit: true,
+  });
+  const regKeep = await am3.signUpWithEmail({
+    email: "fang@test.dev",
+    password: "secret99",
+    username: "NightFang",
+    keepGuestProgress: true,
+  });
+  assert.equal(regKeep.ok, true);
+  assert.equal(m3.getState().player.name, "NightFang");
 });
 
 test("Shop lets players buy resources, platforms, gear, and skins with live stat/CP boosts", () => {

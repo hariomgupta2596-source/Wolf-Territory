@@ -583,39 +583,56 @@ function applyCreatureNeckAndTailMotion(rig, params) {
   const ctrl = rig.boneControllers;
   if (!ctrl) return;
 
-  let pitch = Math.sin(time * 1.9 + phase) * 0.038;
+  let pitch = 0;
   let yaw = 0;
 
-  if (howlTimer > 0) {
-    pitch = -0.52;
-    yaw = Math.sin(time * 3.4) * 0.08;
-  } else if (biteAnim > 0) {
-    pitch = Math.sin(biteAnim * 22) * 0.24;
-    yaw = Math.sin(biteAnim * 16) * 0.1;
-  } else if (resting) {
-    pitch = 0.22 + Math.sin(time * 1.2 + phase) * 0.03;
-    yaw = Math.sin(time * 0.55 + phase) * 0.08;
-  } else if (aiState === "graze" && speed <= 2.4) {
-    pitch = 0.26 + Math.sin(time * 2.2 + phase) * 0.075;
-    yaw = Math.sin(time * 0.9 + phase) * 0.16;
-  } else if (aiState === "chase" || aiState === "charge" || aiState === "windup") {
-    pitch = 0.1 + Math.sin(time * 8 + phase) * 0.04;
-    yaw = THREE.MathUtils.clamp(lookYaw, -0.35, 0.35);
-  } else if (speed > 0.35) {
-    const gaitFreq = speed > 6.5 ? 11.5 : 6.8;
-    pitch = Math.sin(time * gaitFreq + phase) * 0.055;
-    yaw = THREE.MathUtils.clamp(lookYaw, -0.32, 0.32) + Math.sin(time * 2.1 + phase) * 0.045;
-  } else if (isDen) {
-    // Keep straight snout aligned cleanly toward player with gentle living breath
-    pitch = Math.sin(time * 1.65) * 0.032;
-    yaw = Math.sin(time * 0.72) * 0.025;
+  if (ctrl.isWolf) {
+    // Keep wolf neck rotation strictly stopped (zero yaw rotation in Den or world); only vertical pitch for howl/bite
+    if (isDen) {
+      pitch = 0;
+      yaw = 0;
+    } else if (howlTimer > 0) {
+      pitch = -0.48;
+      yaw = 0;
+    } else if (biteAnim > 0) {
+      pitch = Math.sin(biteAnim * 22) * 0.22;
+      yaw = 0;
+    } else {
+      pitch = 0;
+      yaw = 0;
+    }
   } else {
-    yaw = Math.sin(time * 0.85 + phase) * 0.16 + THREE.MathUtils.clamp(lookYaw, -0.28, 0.28);
+    pitch = Math.sin(time * 1.9 + phase) * 0.038;
+    if (howlTimer > 0) {
+      pitch = -0.52;
+      yaw = Math.sin(time * 3.4) * 0.08;
+    } else if (biteAnim > 0) {
+      pitch = Math.sin(biteAnim * 22) * 0.24;
+      yaw = Math.sin(biteAnim * 16) * 0.1;
+    } else if (resting) {
+      pitch = 0.22 + Math.sin(time * 1.2 + phase) * 0.03;
+      yaw = Math.sin(time * 0.55 + phase) * 0.08;
+    } else if (aiState === "graze" && speed <= 2.4) {
+      pitch = 0.26 + Math.sin(time * 2.2 + phase) * 0.075;
+      yaw = Math.sin(time * 0.9 + phase) * 0.16;
+    } else if (aiState === "chase" || aiState === "charge" || aiState === "windup") {
+      pitch = 0.1 + Math.sin(time * 8 + phase) * 0.04;
+      yaw = THREE.MathUtils.clamp(lookYaw, -0.35, 0.35);
+    } else if (speed > 0.35) {
+      const gaitFreq = speed > 6.5 ? 11.5 : 6.8;
+      pitch = Math.sin(time * gaitFreq + phase) * 0.055;
+      yaw = THREE.MathUtils.clamp(lookYaw, -0.32, 0.32) + Math.sin(time * 2.1 + phase) * 0.045;
+    } else if (isDen) {
+      pitch = 0;
+      yaw = 0;
+    } else {
+      yaw = Math.sin(time * 0.85 + phase) * 0.16 + THREE.MathUtils.clamp(lookYaw, -0.28, 0.28);
+    }
   }
 
   const neckCount = ctrl.neck.length;
   const totalChain = neckCount + ctrl.head.length;
-  if (totalChain > 0) {
+  if (totalChain > 0 && (pitch !== 0 || yaw !== 0)) {
     const pSign = ctrl.pitchSign;
     for (let i = 0; i < neckCount; i++) {
       const b = ctrl.neck[i];
@@ -706,6 +723,7 @@ export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1
       const tail = profile.tail.map((n) => cloned.getObjectByName(n)).filter(Boolean);
       if (neck.length || head.length || tail.length) {
         boneControllers = {
+          isWolf: key === "wolf",
           neck,
           head,
           tail,
@@ -867,10 +885,10 @@ export function animateQuadrupedRig(rig, params = {}) {
     headPivot.rotation.y = Math.sin(time * 0.9 + entityPhase) * 0.22;
     tailPivot.rotation.y = Math.sin(time * 3.2 + entityPhase) * 0.2;
   } else {
-    headPivot.rotation.x = Math.sin(time * 1.8 + entityPhase) * 0.055;
-    headPivot.rotation.y =
-      (isDen ? Math.sin(time * 0.7) * 0.03 : Math.sin(time * 0.95 + entityPhase) * 0.18) +
-      THREE.MathUtils.clamp(lookYaw, -0.3, 0.3);
+    headPivot.rotation.x = isDen ? 0 : Math.sin(time * 1.8 + entityPhase) * 0.055;
+    headPivot.rotation.y = isDen
+      ? 0
+      : Math.sin(time * 0.95 + entityPhase) * 0.18 + THREE.MathUtils.clamp(lookYaw, -0.3, 0.3);
     tailPivot.rotation.y = Math.sin(time * (speed > 0.3 ? 6 : 2.8) + entityPhase) * 0.22;
   }
 }

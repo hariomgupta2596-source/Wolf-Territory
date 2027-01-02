@@ -660,7 +660,11 @@ export class HudUI {
       if (e.target === privacyModal) privacyModal.classList.add("hidden");
     });
 
-    this.accountManager?.onChange(() => renderAuthUI());
+    this.accountManager?.onChange(() => {
+      renderAuthUI();
+      const st = this.mechanic.getState();
+      if (st.screen === "den") this._renderDen(st);
+    });
     renderAuthUI();
   }
 

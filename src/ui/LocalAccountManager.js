@@ -108,6 +108,24 @@ export class LocalAccountManager {
     }, 1500);
   }
 
+  _resolvedLoginWolfName(explicitName = "") {
+    const raw =
+      String(explicitName || "").trim() ||
+      this._cloudUser?.user_metadata?.username ||
+      this._cloudUser?.email?.split("@")[0] ||
+      "";
+    return raw.trim().slice(0, 18);
+  }
+
+  _syncLoginNameToWolf(explicitName = "", forceOverwriteDefault = false) {
+    const targetName = this._resolvedLoginWolfName(explicitName);
+    if (!targetName) return;
+    const curName = this.mechanic.getState().player.name;
+    if (forceOverwriteDefault || !curName || curName === "Wolfie") {
+      this.mechanic.setWolfProfile({ name: targetName });
+    }
+  }
+
   async pullCloudSaveForCurrentUser() {
     if (!this._supabase || !this._cloudUser) return false;
     this._lastSyncStatus = "syncing";
@@ -124,8 +142,10 @@ export class LocalAccountManager {
       if (data?.save_data) {
         this.storage?.setItem(key, JSON.stringify(data.save_data));
         this.mechanic.setStorageKey(key);
+        this._syncLoginNameToWolf("", false);
       } else {
         this.mechanic.setStorageKey(key, { carryCurrentIfEmpty: true });
+        this._syncLoginNameToWolf("", false);
         await this.pushCurrentSaveToCloud();
       }
       this._lastSyncStatus = "synced";
@@ -219,9 +239,8 @@ export class LocalAccountManager {
     this._cloudUser = data.user;
     const key = this.saveKeyFor(data.user.id);
     this.mechanic.setStorageKey(key, { carryCurrentIfEmpty: keepGuestProgress });
-    if (!keepGuestProgress) {
-      this.mechanic.setWolfProfile({ name: displayName.slice(0, 18) });
-    }
+    const hasExplicitUsername = String(username || "").trim().length > 0;
+    this._syncLoginNameToWolf(displayName, hasExplicitUsername || !keepGuestProgress);
     await this.pushCurrentSaveToCloud();
     this._notify();
     return { ok: true, isCloud: true, account: this.getActiveAccount() };
