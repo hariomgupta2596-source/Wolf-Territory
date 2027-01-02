@@ -22,7 +22,12 @@ export class HudUI {
     this.rpgOpen = false;
     this.settingsOpen = false;
     this.shopOpen = false;
+    this.playerPanelOpen = false;
+    this.activePlayerPanelTab = "stats"; // stats | quests | satchel | rules
+    this.bigMapOpen = false;
+    this.leaveConfirmOpen = false;
     this._bootComplete = false;
+    this._enteringWorld = false;
     this._skipHistoryPush = false;
 
     this._keys = { forward: false, backward: false, left: false, right: false, sprint: false };
@@ -137,7 +142,22 @@ export class HudUI {
       hudShards: document.getElementById("hud-shards"),
       hudRegion: document.getElementById("hud-region"),
       hudModeTag: document.getElementById("hud-mode-tag"),
+      hudTopProfileImg: document.getElementById("hud-top-profile-img"),
+      hudTopProfileLvl: document.getElementById("hud-top-profile-lvl"),
       minimap: document.getElementById("minimap-canvas"),
+      // Popups
+      playerPanelModal: document.getElementById("player-panel-modal"),
+      ppPortraitImg: document.getElementById("pp-portrait-img"),
+      ppTitle: document.getElementById("player-panel-title"),
+      ppMeta: document.getElementById("pp-meta-line"),
+      ppCoins: document.getElementById("pp-coins"),
+      ppGems: document.getElementById("pp-gems"),
+      ppShards: document.getElementById("pp-shards"),
+      ppBody: document.getElementById("player-panel-body"),
+      bigMapModal: document.getElementById("big-map-modal"),
+      bigMapCanvas: document.getElementById("big-map-canvas"),
+      bigMapRegion: document.getElementById("big-map-region"),
+      leaveConfirmModal: document.getElementById("leave-confirm-modal"),
       // Controls & Quickbar
       joyBase: document.getElementById("joystick-base"),
       joyKnob: document.getElementById("joystick-knob"),
@@ -168,7 +188,14 @@ export class HudUI {
     document.getElementById("btn-title-settings")?.addEventListener("click", () => this.openSettingsModal());
 
     // Den navigation & controls
-    document.getElementById("btn-den-play")?.addEventListener("click", () => this.mechanic.startGame());
+    document.getElementById("btn-den-play")?.addEventListener("click", () => {
+      this.activeDenRail = "modes";
+      this._renderDen(this.mechanic.getState());
+    });
+    document.getElementById("btn-choose-map-back")?.addEventListener("click", () => {
+      this.activeDenRail = "wolf";
+      this._renderDen(this.mechanic.getState());
+    });
     document.getElementById("btn-prev-breed")?.addEventListener("click", () => this.mechanic.cycleBreed(-1));
     document.getElementById("btn-next-breed")?.addEventListener("click", () => this.mechanic.cycleBreed(1));
 
@@ -205,7 +232,13 @@ export class HudUI {
 
     document.querySelectorAll("[data-select-zone]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        this.mechanic.startGame(btn.dataset.selectZone);
+        const zoneId = btn.dataset.selectZone;
+        const zone = this.mechanic.getState().mapZones?.find((z) => z.id === zoneId);
+        if (zone && zone.minLevel && this.mechanic.getState().player.level < zone.minLevel) {
+          this.showToast(`Reach Level ${zone.minLevel} to unlock ${zone.name}.`, "info");
+          return;
+        }
+        this.enterWorldWithLoading(zoneId);
       });
     });
 
@@ -235,14 +268,70 @@ export class HudUI {
       });
     });
 
+    // Player Panel Popup triggers & tabs
+    document.getElementById("hud-unit-trigger")?.addEventListener("click", () => this.openPlayerPanel("stats"));
+    document.getElementById("btn-hud-top-profile")?.addEventListener("click", () => this.openPlayerPanel("stats"));
+    document.getElementById("btn-hud-quests")?.addEventListener("click", () => this.openPlayerPanel("quests"));
+    document.getElementById("btn-close-player-panel")?.addEventListener("click", () => this.closePlayerPanel());
+    this.el.playerPanelModal?.addEventListener("click", (e) => {
+      if (e.target === this.el.playerPanelModal) this.closePlayerPanel();
+    });
+    document.querySelectorAll("[data-pp-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.activePlayerPanelTab = btn.dataset.ppTab;
+        this._renderPlayerPanel(this.mechanic.getState());
+      });
+    });
+
+    // Big Map Popup triggers
+    document.getElementById("hud-radar-trigger")?.addEventListener("click", () => this.openBigMapModal());
+    document.getElementById("btn-close-big-map")?.addEventListener("click", () => this.closeBigMapModal());
+    this.el.bigMapModal?.addEventListener("click", (e) => {
+      if (e.target === this.el.bigMapModal) this.closeBigMapModal();
+    });
+
+    // Leave Game Borderless Paper Confirmation Popup triggers
+    document.getElementById("btn-hud-exit")?.addEventListener("click", () => this.openLeaveConfirmModal());
+    document.getElementById("btn-player-panel-leave")?.addEventListener("click", () => {
+      this.closePlayerPanel();
+      this.openLeaveConfirmModal();
+    });
+    document.getElementById("btn-cancel-leave")?.addEventListener("click", () => this.closeLeaveConfirmModal());
+    document.getElementById("btn-confirm-leave")?.addEventListener("click", () => {
+      this.closeLeaveConfirmModal();
+      this.closeBigMapModal();
+      this.closePlayerPanel();
+      this.toggleRpgDrawer(false);
+      this.mechanic.leaveGameToDen();
+      this.showToast("Returned to Wolf Den — Health restored to 100%!", "gold");
+    });
+    this.el.leaveConfirmModal?.addEventListener("click", (e) => {
+      if (e.target === this.el.leaveConfirmModal) this.closeLeaveConfirmModal();
+    });
+
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && this.shopOpen) {
-        this.closeShopModal();
+      if (e.key === "Escape") {
+        if (this.leaveConfirmOpen) {
+          this.closeLeaveConfirmModal();
+          return;
+        }
+        if (this.bigMapOpen) {
+          this.closeBigMapModal();
+          return;
+        }
+        if (this.playerPanelOpen) {
+          this.closePlayerPanel();
+          return;
+        }
+        if (this.shopOpen) {
+          this.closeShopModal();
+          return;
+        }
       }
     });
 
     // HUD top & dock controls
-    document.getElementById("btn-open-den")?.addEventListener("click", () => this.mechanic.openDen());
+    document.getElementById("btn-open-den")?.addEventListener("click", () => this.openLeaveConfirmModal());
     document.getElementById("btn-open-pause")?.addEventListener("click", () => {
       this.mechanic.pauseGame();
       this.openSettingsModal();
@@ -257,10 +346,6 @@ export class HudUI {
       this.showToast("Started fresh pack progression.", "info");
     });
 
-    document.getElementById("btn-hud-quests")?.addEventListener("click", () => {
-      this.activeRpgTab = "quests";
-      this.toggleRpgDrawer(true);
-    });
     document.getElementById("dock-attrs")?.addEventListener("click", () => {
       this.activeRpgTab = "attrs";
       this.toggleRpgDrawer(true);
@@ -338,6 +423,11 @@ export class HudUI {
     this.mechanic.on("stateChanged", (st) => {
       this._renderAll(st);
       this.accountManager?.syncActiveSummary();
+    });
+    this.mechanic.on("leftToDen", () => {
+      this.activeDenRail = "wolf";
+      this.activeDenSubtab = "customize";
+      this._renderDen(this.mechanic.getState());
     });
     this.mechanic.on("levelUp", (ev) => this.showToast(`LVL ${ev.level} (${ev.rank})! CP ${ev.cp}`, "gold"));
     this.mechanic.on("questCompleted", (ev) => this.showToast(`Quest Complete: ${ev.title} (+${ev.coins} Coins)`, "gold"));
@@ -813,7 +903,22 @@ export class HudUI {
       this._skipHistoryPush = false;
     });
 
-    const finishBoot = () => {
+    const finishBoot = async () => {
+      if (targetScreen === "play" && this.renderer?.preloadOpenWorld) {
+        if (fillEl) fillEl.style.width = "88%";
+        if (pctEl) pctEl.textContent = "88%";
+        if (statusEl) statusEl.textContent = "Loading Open Sky, Pack & Wildlife...";
+        this.mechanic.setMapZone(this.mechanic.selectedMapId || "green_hills");
+        await this.renderer.preloadOpenWorld((pct, msg) => {
+          const scaled = Math.max(88, Math.min(99, Math.round(pct)));
+          if (fillEl) fillEl.style.width = `${scaled}%`;
+          if (pctEl) pctEl.textContent = `${scaled}%`;
+          if (statusEl) statusEl.textContent = msg;
+        });
+      }
+      if (fillEl) fillEl.style.width = "100%";
+      if (pctEl) pctEl.textContent = "100%";
+      if (statusEl) statusEl.textContent = "Ready!";
       this._bootComplete = true;
       if (targetScreen === "den") {
         this._skipHistoryPush = true;
@@ -840,7 +945,6 @@ export class HudUI {
       { pct: 24, msg: "Checking Pack Archive..." },
       { pct: 56, msg: "Sculpting Mountains, Rivers & Canyons..." },
       { pct: 84, msg: "Syncing Cloud Pack Save..." },
-      { pct: 100, msg: "Ready!" },
     ];
 
     setTimeout(() => {
@@ -859,13 +963,52 @@ export class HudUI {
         if (statusEl) statusEl.textContent = s.msg;
         idx += 1;
         if (idx < stages.length) {
-          setTimeout(tick, 340);
+          setTimeout(tick, 320);
         } else {
-          setTimeout(finishBoot, 260);
+          setTimeout(() => {
+            finishBoot();
+          }, 260);
         }
       };
       tick();
-    }, 950);
+    }, 850);
+  }
+
+  async enterWorldWithLoading(zoneId) {
+    if (this._enteringWorld) return;
+    this._enteringWorld = true;
+
+    const loadEl = document.getElementById("loading-screen");
+    const fillEl = document.getElementById("loading-bar-fill");
+    const pctEl = document.getElementById("loading-pct");
+    const statusEl = document.getElementById("loading-status-text");
+
+    const setLoad = (pct, msg) => {
+      if (fillEl) fillEl.style.width = `${pct}%`;
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (statusEl && msg) statusEl.textContent = msg;
+    };
+
+    try {
+      if (loadEl) {
+        loadEl.classList.remove("hidden", "fade-out");
+        setLoad(8, "Preparing Open Territory...");
+      }
+      if (zoneId) this.mechanic.setMapZone(zoneId);
+      if (this.renderer?.preloadOpenWorld) {
+        await this.renderer.preloadOpenWorld((pct, msg) => setLoad(pct, msg));
+      } else {
+        setLoad(100, "Entering Territory!");
+      }
+      this.mechanic.startGame(zoneId);
+      await new Promise((r) => setTimeout(r, 260));
+    } finally {
+      if (loadEl) {
+        loadEl.classList.add("fade-out");
+        setTimeout(() => loadEl.classList.add("hidden"), 420);
+      }
+      this._enteringWorld = false;
+    }
   }
 
   _renderAll(st) {
@@ -908,6 +1051,7 @@ export class HudUI {
     this.renderer?.setDenStudioVisible?.(showWolfStudio);
 
     document.getElementById("den-subtabs-bar")?.classList.toggle("hidden", !isWolf);
+    document.querySelector(".den-bottom-cta")?.classList.toggle("hidden", this.activeDenRail === "modes");
     this.el.denCustomizePanel?.classList.toggle("hidden", !showWolfStudio);
     this.el.denUpgradePanel?.classList.toggle("hidden", !(isWolf && (this.activeDenSubtab === "attributes" || this.activeDenSubtab === "skills")));
     this.el.denQuestsPanel?.classList.toggle("hidden", this.activeDenRail !== "quests");
@@ -1110,6 +1254,12 @@ export class HudUI {
     if (this.el.hudPortrait && this.el.hudPortrait.getAttribute("src") !== b.portrait) {
       this.el.hudPortrait.setAttribute("src", b.portrait);
     }
+    if (this.el.hudTopProfileImg && this.el.hudTopProfileImg.getAttribute("src") !== b.portrait) {
+      this.el.hudTopProfileImg.setAttribute("src", b.portrait);
+    }
+    if (this.el.hudTopProfileLvl) {
+      this.el.hudTopProfileLvl.textContent = `LVL ${p.level}`;
+    }
     this.el.hudLvl.textContent = `LVL ${p.level}`;
     this.el.hudCp.textContent = `CP ${p.cp.toLocaleString()}`;
     const sym = p.gender === "female" ? "♀" : "♂";
@@ -1174,7 +1324,148 @@ export class HudUI {
     this.el.btnDash?.classList.toggle("on-cd", p.dashCharges <= 0);
 
     this._renderMinimap(st);
+    if (this.bigMapOpen && this.el.bigMapCanvas) {
+      this._drawRadarCanvas(this.el.bigMapCanvas, st, true);
+      if (this.el.bigMapRegion) this.el.bigMapRegion.textContent = st.region;
+    }
+    if (this.playerPanelOpen) this._renderPlayerPanel(st);
     if (this.rpgOpen) this._renderRpgDrawer(st);
+  }
+
+  openPlayerPanel(tab = "stats") {
+    this.activePlayerPanelTab = tab || "stats";
+    this.playerPanelOpen = true;
+    this.el.playerPanelModal?.classList.remove("hidden");
+    this._renderPlayerPanel(this.mechanic.getState());
+  }
+
+  closePlayerPanel() {
+    this.playerPanelOpen = false;
+    this.el.playerPanelModal?.classList.add("hidden");
+  }
+
+  openBigMapModal() {
+    this.bigMapOpen = true;
+    this.el.bigMapModal?.classList.remove("hidden");
+    const st = this.mechanic.getState();
+    if (this.el.bigMapCanvas) this._drawRadarCanvas(this.el.bigMapCanvas, st, true);
+    if (this.el.bigMapRegion) this.el.bigMapRegion.textContent = st.region;
+  }
+
+  closeBigMapModal() {
+    this.bigMapOpen = false;
+    this.el.bigMapModal?.classList.add("hidden");
+  }
+
+  openLeaveConfirmModal() {
+    this.leaveConfirmOpen = true;
+    this.el.leaveConfirmModal?.classList.remove("hidden");
+  }
+
+  closeLeaveConfirmModal() {
+    this.leaveConfirmOpen = false;
+    this.el.leaveConfirmModal?.classList.add("hidden");
+  }
+
+  _renderPlayerPanel(st) {
+    if (!this.el.ppBody) return;
+    const p = st.player;
+    const b = st.breed;
+    if (this.el.ppPortraitImg && this.el.ppPortraitImg.getAttribute("src") !== b.portrait) {
+      this.el.ppPortraitImg.setAttribute("src", b.portrait);
+    }
+    if (this.el.ppTitle) this.el.ppTitle.textContent = `${p.name} • ${b.name}`;
+    if (this.el.ppMeta) this.el.ppMeta.textContent = `LVL ${p.level} • CP ${p.cp.toLocaleString()} • ${p.rank} • ID ${p.playerId || "17576"}`;
+    if (this.el.ppCoins) this.el.ppCoins.textContent = p.coins.toLocaleString();
+    if (this.el.ppGems) this.el.ppGems.textContent = p.gems.toLocaleString();
+    if (this.el.ppShards) this.el.ppShards.textContent = p.shards.toLocaleString();
+
+    document.querySelectorAll("[data-pp-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.ppTab === this.activePlayerPanelTab);
+    });
+
+    if (this.activePlayerPanelTab === "stats") {
+      const defPct = Math.min(65, (p.attrs.defenseStat - 1) * 5 + (p.breedId === "shadow" ? 8 : p.breedId === "silver_alpha" ? 6 : 0));
+      const eqGear = ["collar", "crest", "claws"]
+        .map((slot) => {
+          const g = st.shopGear?.find((item) => item.id === st.equippedGear?.[slot]);
+          return `${slot}: ${g ? g.name : "None"}`;
+        })
+        .join(" • ");
+      this.el.ppBody.innerHTML = `
+        <div class="pp-stats-grid">
+          <div class="pp-stat-row"><span>❤️ Health</span><strong>${Math.round(p.health).toLocaleString()} / ${p.maxHealth.toLocaleString()}</strong></div>
+          <div class="pp-stat-row"><span>⚔️ Claw Attack</span><strong>${p.clawDamage} DMG</strong></div>
+          <div class="pp-stat-row"><span>❄️ Frost Bite</span><strong>${p.frostDamage} DMG</strong></div>
+          <div class="pp-stat-row"><span>🌩️ Thunder Strike</span><strong>${p.thunderDamage} DMG</strong></div>
+          <div class="pp-stat-row"><span>🐾 Movement Speed</span><strong>${p.moveSpeed.toFixed(2)} m/s</strong></div>
+          <div class="pp-stat-row"><span>🛡️ Defense Reduction</span><strong>${defPct}%</strong></div>
+          <div class="pp-stat-row"><span>🦴 Hunts / Rivals</span><strong>${st.stats.preyHunted} Prey • ${st.stats.rivalsDefeated} Rivals</strong></div>
+          <div class="pp-stat-row"><span>🗺️ Landmarks &amp; Territory</span><strong>${st.discoveredLandmarks.length}/${st.landmarks.length} • ${Math.round(p.territory)}%</strong></div>
+        </div>
+        <div class="pp-stat-row"><span>🎖️ Loadout</span><strong>${eqGear}</strong></div>
+      `;
+    } else if (this.activePlayerPanelTab === "quests") {
+      const doneCount = st.quests.filter((q) => q.completed).length;
+      const megaPct = Math.min(100, Math.round((doneCount / Math.max(1, st.quests.length)) * 100));
+      this.el.ppBody.innerHTML = `
+        <div class="quest-list">
+          ${st.quests
+            .map(
+              (q) => `
+            <div class="quest-card ${q.completed ? "done" : ""}">
+              <div class="quest-head">
+                <strong>${q.title}</strong>
+                <span>${q.completed ? "Completed ✓" : `${q.current}/${q.goal}`}</span>
+              </div>
+              <p>${q.desc}</p>
+              <small>Reward: +${q.xp} XP · +${q.coins} Coins · +${q.gems || 0} Gems</small>
+            </div>`
+            )
+            .join("")}
+        </div>
+        <div class="pp-mega-wrap">
+          <div class="pp-mega-head"><span>🎁 MEGA REWARD PASS</span><span>${doneCount}/${st.quests.length} Quests</span></div>
+          <div class="pp-mega-track"><div class="pp-mega-fill" style="width:${megaPct}%"></div></div>
+        </div>
+      `;
+    } else if (this.activePlayerPanelTab === "satchel") {
+      this.el.ppBody.innerHTML = `
+        <div class="attr-list">
+          ${Object.values(ITEMS_META)
+            .map((item) => {
+              const count = st.inventory[item.id] || 0;
+              return `
+                <div class="attr-row">
+                  <div>
+                    <strong>${item.name} × ${count}</strong>
+                    <small>${item.desc}</small>
+                  </div>
+                  <button class="btn-gold small" data-pp-use-item="${item.id}" ${count <= 0 ? "disabled" : ""}>Use</button>
+                </div>`;
+            })
+            .join("")}
+        </div>
+      `;
+      this.el.ppBody.querySelectorAll("[data-pp-use-item]").forEach((btn) => {
+        btn.addEventListener("click", () => this.mechanic.useItem(btn.dataset.ppUseItem));
+      });
+    } else {
+      const rules = st.gameRules || [];
+      this.el.ppBody.innerHTML = `
+        <div class="lore-list">
+          ${rules
+            .map(
+              (r, i) => `
+            <div class="lore-card">
+              <h4>Rule ${i + 1}</h4>
+              <p>${r}</p>
+            </div>`
+            )
+            .join("")}
+        </div>
+      `;
+    }
   }
 
   _buildAttributesMarkup(st) {
@@ -1311,80 +1602,120 @@ export class HudUI {
   }
 
   _renderMinimap(st) {
-    const canvas = this.el.minimap;
-    if (!canvas) return;
+    if (!this.el.minimap) return;
+    this._drawRadarCanvas(this.el.minimap, st, false);
+  }
+
+  _drawRadarCanvas(canvas, st, expanded = false) {
     const ctx = canvas.getContext("2d");
     const w = canvas.width;
     const h = canvas.height;
     const cx = w / 2;
     const cy = h / 2;
-    const scale = (w * 0.46) / WORLD_RADIUS;
+    const originX = expanded ? st.player.x : 0;
+    const originZ = expanded ? st.player.z : 0;
+    const viewSpan = expanded ? 220 : WORLD_RADIUS;
+    const scale = (w * 0.46) / viewSpan;
 
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "rgba(11, 17, 22, 0.9)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, w * 0.48, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = "rgba(11, 17, 22, 0.94)";
+    if (expanded) {
+      ctx.fillRect(0, 0, w, h);
+      // Tactical sector grid in expanded square map
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+      ctx.lineWidth = 1;
+      for (let g = -200; g <= 200; g += 50) {
+        const gx = cx + (g - (originX % 50)) * scale;
+        const gz = cy + (g - (originZ % 50)) * scale;
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, h);
+        ctx.moveTo(0, gz);
+        ctx.lineTo(w, gz);
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, w * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const toX = (wx) => cx + (wx - originX) * scale;
+    const toY = (wz) => cy + (wz - originZ) * scale;
 
     // River
     ctx.strokeStyle = "#3a89ab";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = expanded ? 8 : 4;
     ctx.beginPath();
-    for (let z = -WORLD_RADIUS; z <= WORLD_RADIUS; z += 10) {
-      const rx = cx + riverXAt(z) * scale;
-      const ry = cy + z * scale;
-      if (z === -WORLD_RADIUS) ctx.moveTo(rx, ry);
-      else ctx.lineTo(rx, ry);
+    let started = false;
+    for (let z = originZ - viewSpan * 1.1; z <= originZ + viewSpan * 1.1; z += 10) {
+      const rx = toX(riverXAt(z));
+      const ry = toY(z);
+      if (!started) {
+        ctx.moveTo(rx, ry);
+        started = true;
+      } else {
+        ctx.lineTo(rx, ry);
+      }
     }
     ctx.stroke();
 
-    // Domination Beacons (if Domination mode)
+    // Domination Beacons OR Landmarks
     if (st.gameMode === "domination") {
       for (const bc of st.domination.beacons) {
         ctx.fillStyle = bc.owner === "blue" ? "#4cc9ff" : bc.owner === "red" ? "#ff4e5e" : "#ffffff";
         ctx.beginPath();
-        ctx.arc(cx + bc.x * scale, cy + bc.z * scale, 4.5, 0, Math.PI * 2);
+        ctx.arc(toX(bc.x), toY(bc.z), expanded ? 7.5 : 4.5, 0, Math.PI * 2);
         ctx.fill();
       }
     } else {
       for (const lm of st.landmarks) {
         const seen = st.discoveredLandmarks.includes(lm.id);
-        ctx.fillStyle = seen ? "#f4be54" : "rgba(255,255,255,0.35)";
+        ctx.fillStyle = seen ? "#f4be54" : "rgba(255,255,255,0.4)";
         ctx.beginPath();
-        ctx.arc(cx + lm.x * scale, cy + lm.z * scale, 3.0, 0, Math.PI * 2);
+        ctx.arc(toX(lm.x), toY(lm.z), expanded ? 6 : 3.0, 0, Math.PI * 2);
         ctx.fill();
+        if (expanded) {
+          ctx.fillStyle = "rgba(255, 238, 198, 0.78)";
+          ctx.font = "600 11px Segoe UI, sans-serif";
+          ctx.fillText(lm.name, toX(lm.x) + 8, toY(lm.z) + 4);
+        }
       }
     }
 
     for (const prey of st.prey) {
       if (!prey.alive) continue;
-      ctx.fillStyle = prey.isElite ? "#ffae42" : "#67d68d";
-      ctx.fillRect(cx + prey.x * scale - 1.5, cy + prey.z * scale - 1.5, prey.isElite ? 4 : 3, prey.isElite ? 4 : 3);
+      const sx = toX(prey.x);
+      const sy = toY(prey.z);
+      ctx.fillStyle = prey.aiState === "charge" ? "#ff5252" : prey.isElite ? "#ffae42" : "#67d68d";
+      const sz = expanded ? (prey.isElite ? 7 : 5) : (prey.isElite ? 4 : 3);
+      ctx.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
     }
     for (const rival of st.rivals) {
       if (!rival.alive) continue;
       ctx.fillStyle = rival.isBoss ? "#ff3b6b" : "#ff6347";
       ctx.beginPath();
-      ctx.arc(cx + rival.x * scale, cy + rival.z * scale, rival.isBoss ? 4.4 : 3, 0, Math.PI * 2);
+      ctx.arc(toX(rival.x), toY(rival.z), expanded ? (rival.isBoss ? 7.5 : 5.5) : (rival.isBoss ? 4.4 : 3), 0, Math.PI * 2);
       ctx.fill();
     }
     for (const mate of st.pack) {
       ctx.fillStyle = "#7dd4ff";
       ctx.beginPath();
-      ctx.arc(cx + mate.x * scale, cy + mate.z * scale, 2.5, 0, Math.PI * 2);
+      ctx.arc(toX(mate.x), toY(mate.z), expanded ? 5 : 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    const px = cx + st.player.x * scale;
-    const py = cy + st.player.z * scale;
+    const px = toX(st.player.x);
+    const py = toY(st.player.z);
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(-st.player.yaw + Math.PI);
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.moveTo(0, -5);
-    ctx.lineTo(3.8, 4);
-    ctx.lineTo(-3.8, 4);
+    const s = expanded ? 1.65 : 1;
+    ctx.moveTo(0, -5 * s);
+    ctx.lineTo(3.8 * s, 4 * s);
+    ctx.lineTo(-3.8 * s, 4 * s);
     ctx.closePath();
     ctx.fill();
     ctx.restore();

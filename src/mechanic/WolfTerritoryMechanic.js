@@ -1,6 +1,7 @@
 import {
   DEN_PLATFORMS,
   DOMINATION_BEACONS,
+  GAME_RULES,
   HERB_SPOTS,
   ITEMS_META,
   LANDMARKS,
@@ -18,6 +19,7 @@ import {
   WORLD_RADIUS,
   clamp,
   distanceToRiver,
+  getObstaclesNear,
   getRegionName,
   getTerrainHeight,
   lerpAngle,
@@ -42,6 +44,7 @@ export class WolfTerritoryMechanic {
     this._lastStateEmitMs = 0;
     this._nowMs = 0;
     this._regenAccum = 0;
+    this._autoAttackTargetId = null;
     this._input = {
       joyX: 0,
       joyY: 0,
@@ -216,16 +219,40 @@ export class WolfTerritoryMechanic {
   _spawnPrey() {
     const rng = seededRandom(4219);
     this.prey = [];
+
+    // Stratified uniform grid slots spanning the entire region (-195m to +195m)
+    const slots = [];
+    const cols = 6;
+    const rows = 5;
+    const span = 380;
+    const stepX = span / cols;
+    const stepZ = span / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        slots.push({
+          cx: -span * 0.5 + (c + 0.5) * stepX,
+          cz: -span * 0.5 + (r + 0.5) * stepZ,
+        });
+      }
+    }
+    // Deterministic Fisher-Yates shuffle so species distribute evenly everywhere
+    for (let i = slots.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [slots[i], slots[j]] = [slots[j], slots[i]];
+    }
+
+    let slotIdx = 0;
     for (const arch of PREY_ARCHETYPES) {
       for (let i = 0; i < arch.count; i++) {
-        let px = 0;
-        let pz = 0;
-        for (let attempt = 0; attempt < 20; attempt++) {
-          const angle = rng() * Math.PI * 2;
-          const dist = 24 + rng() * 78;
-          px = Math.cos(angle) * dist;
-          pz = Math.sin(angle) * dist;
-          if (distanceToRiver(px, pz) > 10) break;
+        const cell = slots[slotIdx % slots.length];
+        slotIdx += 1;
+        let px = cell.cx;
+        let pz = cell.cz;
+        for (let attempt = 0; attempt < 24; attempt++) {
+          px = cell.cx + (rng() - 0.5) * stepX * 0.78;
+          pz = cell.cz + (rng() - 0.5) * stepZ * 0.78;
+          if (Math.hypot(px - -18, pz - 22) < 16) continue;
+          if (distanceToRiver(px, pz) > 10.5 && getObstaclesNear(px, pz, 2.2).length === 0) break;
         }
         this.prey.push({
           id: `prey_${this._nextEntityUid++}`,
@@ -233,6 +260,7 @@ export class WolfTerritoryMechanic {
           type: arch.type,
           label: arch.label,
           isElite: !!arch.isElite,
+          aggroRadius: arch.aggroRadius || 0,
           x: px,
           z: pz,
           y: getTerrainHeight(px, pz),
@@ -457,8 +485,29 @@ export class WolfTerritoryMechanic {
   openDen() {
     this.screen = "den";
     this.paused = false;
+    this._autoAttackTargetId = null;
     this._emit("denOpened", { breedId: this.player.breedId });
     this._emitStateChanged();
+  }
+
+  leaveGameToDen() {
+    const p = this.player;
+    this._recomputeCaps();
+    p.health = p.maxHealth;
+    p.resting = false;
+    p.pouncing = false;
+    p.dodging = false;
+    p.speed = 0;
+    p.vx = 0;
+    p.vz = 0;
+    this._autoAttackTargetId = null;
+    this.targetLockId = null;
+    this.activeTotem = null;
+    this._addLog("Returned safely to Wolf Den. Health restored to full (100%).");
+    this._saveToStorage();
+    this._emit("leftToDen", { health: p.health, maxHealth: p.maxHealth });
+    this.openDen();
+    return true;
   }
 
   setMapZone(mapId) {
@@ -850,22 +899,39 @@ export class WolfTerritoryMechanic {
     }
   }
 
-  // Primary Attack: Claw Slash
+  // Primary Attack: Claw Slash (auto-locks nearest foe within 30m and closes distance)
   triggerBite() {
     if (this.screen !== "play" || this.paused) return false;
     if (this.cooldowns.claw > 0) return false;
 
     this.player.resting = false;
-    this.cooldowns.claw = 0.46;
-    this.player.biteAnimTimer = 0.28;
-
     const hit = this._findClosestTarget(4.8);
     if (hit) {
+      this._autoAttackTargetId = null;
+      this.cooldowns.claw = 0.46;
+      this.player.biteAnimTimer = 0.28;
       this.player.yaw = Math.atan2(hit.entity.x - this.player.x, hit.entity.z - this.player.z);
       this._applyDamageToEntity(hit.entity, this._clawDamage(), "claw");
-    } else {
-      this._emit("biteSwung", { x: this.player.x, y: this.player.y, z: this.player.z, yaw: this.player.yaw });
+      this._emitStateChanged();
+      return true;
     }
+
+    // Prefer current locked target if still alive within 30m, else pick nearest target within 30m
+    const locked = this.targetLockId
+      ? [...this.rivals, ...this.prey].find((e) => e.id === this.targetLockId && e.alive && Math.hypot(e.x - this.player.x, e.z - this.player.z) <= 30)
+      : null;
+    const pursuitTarget = locked || this._findClosestTarget(30)?.entity || null;
+    if (pursuitTarget) {
+      this.targetLockId = pursuitTarget.id;
+      this._autoAttackTargetId = pursuitTarget.id;
+      this.player.yaw = Math.atan2(pursuitTarget.x - this.player.x, pursuitTarget.z - this.player.z);
+      this._emitStateChanged();
+      return true;
+    }
+
+    this.cooldowns.claw = 0.46;
+    this.player.biteAnimTimer = 0.28;
+    this._emit("biteSwung", { x: this.player.x, y: this.player.y, z: this.player.z, yaw: this.player.yaw });
     this._emitStateChanged();
     return true;
   }
@@ -876,6 +942,7 @@ export class WolfTerritoryMechanic {
     if (this.cooldowns.frost_bite > 0) return false;
 
     this.player.resting = false;
+    this._autoAttackTargetId = null;
     this.cooldowns.frost_bite = 4.2;
 
     const nearest = this._findClosestTarget(11.5);
@@ -962,6 +1029,7 @@ export class WolfTerritoryMechanic {
     if (p.dashCharges <= 0 || p.dodging) return false;
 
     p.resting = false;
+    this._autoAttackTargetId = null;
     p.dashCharges -= 1;
     p.dodging = true;
     p.dodgeTimer = 0.28;
@@ -1014,8 +1082,10 @@ export class WolfTerritoryMechanic {
 
     this.player.resting = false;
     this.cooldowns.mark = 4.0;
-    const { x, y, z } = this.player;
-    this.scentMarks.push({ id: `mark_${this._nextEntityUid++}`, x, y, z, ttl: 90 });
+    const mx = this.player.x - Math.sin(this.player.yaw) * 1.45;
+    const mz = this.player.z - Math.cos(this.player.yaw) * 1.45;
+    const my = getTerrainHeight(mx, mz);
+    this.scentMarks.push({ id: `mark_${this._nextEntityUid++}`, x: mx, y: my, z: mz, ttl: 90 });
     if (this.scentMarks.length > 14) this.scentMarks.shift();
 
     this.quests.marksPlaced += 1;
@@ -1149,10 +1219,32 @@ export class WolfTerritoryMechanic {
     }
   }
 
+  _resolveSolidCollisions(entity, entityRadius = 0.72) {
+    const obstacles = getObstaclesNear(entity.x, entity.z, 10);
+    for (let i = 0; i < obstacles.length; i++) {
+      const ob = obstacles[i];
+      const minDist = ob.radius + entityRadius;
+      const dx = entity.x - ob.x;
+      const dz = entity.z - ob.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        if (dist > 0.0001) {
+          const push = minDist - dist;
+          entity.x += (dx / dist) * push;
+          entity.z += (dz / dist) * push;
+        } else {
+          entity.x += minDist;
+        }
+      }
+    }
+  }
+
   _stepPlayerMotion(dt) {
     const p = this.player;
 
     if (p.pouncing) {
+      this._autoAttackTargetId = null;
       p.pounceTimer -= dt;
       const lungeSpeed = 24;
       p.vx = p.pounceDirX * lungeSpeed;
@@ -1173,6 +1265,7 @@ export class WolfTerritoryMechanic {
         this._emit("pounceImpact", { x: p.x, y: p.y, z: p.z, damage: 0, style: "frost" });
       }
     } else if (p.dodging) {
+      this._autoAttackTargetId = null;
       p.dodgeTimer -= dt;
       const dashSpeed = 23;
       p.vx = p.dodgeDirX * dashSpeed;
@@ -1185,6 +1278,7 @@ export class WolfTerritoryMechanic {
     } else {
       const dir = this._computeDesiredWorldDir();
       if (dir.len > 0.08) {
+        this._autoAttackTargetId = null;
         p.resting = false;
         const canSprint = this._input.sprint;
         p.isSprinting = canSprint;
@@ -1196,6 +1290,46 @@ export class WolfTerritoryMechanic {
         p.speed = maxSpd;
         p.isMoving = true;
         p.yaw = lerpAngle(p.yaw, Math.atan2(dir.dx, dir.dz), Math.min(1, 14 * dt));
+      } else if (this._autoAttackTargetId) {
+        const target = [...this.rivals, ...this.prey].find((e) => e.id === this._autoAttackTargetId && e.alive);
+        if (!target) {
+          this._autoAttackTargetId = null;
+          p.vx = 0;
+          p.vz = 0;
+          p.speed = 0;
+          p.isMoving = false;
+          p.isSprinting = false;
+        } else {
+          const dx = target.x - p.x;
+          const dz = target.z - p.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist <= 4.3) {
+            this._autoAttackTargetId = null;
+            p.vx = 0;
+            p.vz = 0;
+            p.speed = 0;
+            p.isMoving = false;
+            p.isSprinting = false;
+            p.yaw = Math.atan2(dx, dz);
+            if (this.cooldowns.claw <= 0) {
+              this.cooldowns.claw = 0.46;
+              p.biteAnimTimer = 0.28;
+              this._applyDamageToEntity(target, this._clawDamage(), "claw");
+            }
+          } else {
+            const nx = dx / (dist || 1);
+            const nz = dz / (dist || 1);
+            const pursuitSpd = this._moveSpeedCap() * 1.24;
+            p.vx = nx * pursuitSpd;
+            p.vz = nz * pursuitSpd;
+            p.x += p.vx * dt;
+            p.z += p.vz * dt;
+            p.speed = pursuitSpd;
+            p.isMoving = true;
+            p.isSprinting = true;
+            p.yaw = lerpAngle(p.yaw, Math.atan2(nx, nz), Math.min(1, 16 * dt));
+          }
+        }
       } else {
         p.vx = 0;
         p.vz = 0;
@@ -1205,11 +1339,16 @@ export class WolfTerritoryMechanic {
       }
     }
 
-    const r = Math.hypot(p.x, p.z);
-    if (r > WORLD_RADIUS) {
-      const scale = WORLD_RADIUS / r;
-      p.x *= scale;
-      p.z *= scale;
+    this._resolveSolidCollisions(p, 0.72);
+
+    // Keep Domination Arena scoped to Beacon Valley; allow infinite open-world exploration in Co-Op!
+    if (this.gameMode === "domination") {
+      const r = Math.hypot(p.x, p.z);
+      if (r > WORLD_RADIUS) {
+        const scale = WORLD_RADIUS / r;
+        p.x *= scale;
+        p.z *= scale;
+      }
     }
     p.y = getTerrainHeight(p.x, p.z);
   }
@@ -1331,13 +1470,15 @@ export class WolfTerritoryMechanic {
       } else {
         mate.speed = 0;
       }
+      this._resolveSolidCollisions(mate, 0.68);
       mate.y = getTerrainHeight(mate.x, mate.z);
     });
   }
 
   _stepPrey(dt) {
     const p = this.player;
-    for (const item of this.prey) {
+    for (let idx = 0; idx < this.prey.length; idx++) {
+      const item = this.prey[idx];
       if (item.slowTimer > 0) item.slowTimer = Math.max(0, item.slowTimer - dt);
       if (item.counterCd > 0) item.counterCd = Math.max(0, item.counterCd - dt);
       if (!item.alive) {
@@ -1345,6 +1486,13 @@ export class WolfTerritoryMechanic {
         if (item.respawnTimer <= 0) {
           item.alive = true;
           item.hp = item.maxHp;
+          // Respawn uniformly around player region if in infinite open world beyond 180m
+          if (Math.hypot(item.homeX - p.x, item.homeZ - p.z) > 190 && this.gameMode === "coop") {
+            const ang = ((idx * 137.5) % 360) * (Math.PI / 180);
+            const dist = 55 + ((idx * 29) % 120);
+            item.homeX = p.x + Math.cos(ang) * dist;
+            item.homeZ = p.z + Math.sin(ang) * dist;
+          }
           item.x = item.homeX;
           item.z = item.homeZ;
           item.y = getTerrainHeight(item.x, item.z);
@@ -1359,12 +1507,30 @@ export class WolfTerritoryMechanic {
       const dzP = item.z - p.z;
       const distP = Math.hypot(dxP, dzP);
       const aggressive = item.type === "boar" || item.type === "bison" || item.type === "bear";
+      const aggroRadius = item.aggroRadius || (aggressive ? 18 : 0);
 
-      if (aggressive && distP < 13 && (item.aiState === "charge" || item.hp < item.maxHp)) {
-        item.aiState = "charge";
+      // Keep infinite Co-Op world uniformly populated around far-roaming players
+      if (this.gameMode === "coop" && distP > 270 && item.aiState === "graze") {
+        const ang = ((idx * 137.5 + this._nowMs * 0.001) % 360) * (Math.PI / 180);
+        const dist = 85 + ((idx * 37) % 115);
+        item.homeX = p.x + Math.cos(ang) * dist;
+        item.homeZ = p.z + Math.sin(ang) * dist;
+        item.x = item.homeX;
+        item.z = item.homeZ;
+        this._resolveSolidCollisions(item, 0.85);
+        item.y = getTerrainHeight(item.x, item.z);
+        continue;
+      }
+
+      // Proximity aggro radius: entering aggressive animal radius attracts immediate hostility!
+      if (aggressive && distP <= aggroRadius) {
+        if (item.aiState !== "charge") {
+          item.aiState = "charge";
+          this._emit("animalAggro", { id: item.id, label: item.label, x: item.x, y: item.y + 1.2, z: item.z });
+        }
         if (distP > 2.4) {
-          const nx = (p.x - item.x) / distP;
-          const nz = (p.z - item.z) / distP;
+          const nx = (p.x - item.x) / (distP || 1);
+          const nz = (p.z - item.z) / (distP || 1);
           const spd = item.baseSpeed * speedMult;
           item.x += nx * spd * dt;
           item.z += nz * spd * dt;
@@ -1377,7 +1543,15 @@ export class WolfTerritoryMechanic {
             this._damagePlayer(item.counterDamage, item.label);
           }
         }
-      } else if (distP < 15 && (!aggressive || item.hp === item.maxHp)) {
+      } else if (aggressive && item.aiState === "charge" && distP < 28) {
+        const nx = (p.x - item.x) / (distP || 1);
+        const nz = (p.z - item.z) / (distP || 1);
+        const spd = item.baseSpeed * speedMult;
+        item.x += nx * spd * dt;
+        item.z += nz * spd * dt;
+        item.yaw = lerpAngle(item.yaw, Math.atan2(nx, nz), Math.min(1, 10 * dt));
+        item.speed = spd;
+      } else if (distP < 15 && !aggressive) {
         item.aiState = "flee";
         const nx = dxP / (distP || 1);
         const nz = dzP / (distP || 1);
@@ -1400,18 +1574,22 @@ export class WolfTerritoryMechanic {
         item.speed = spd;
       }
 
-      const r = Math.hypot(item.x, item.z);
-      if (r > WORLD_RADIUS - 8) {
-        item.x *= (WORLD_RADIUS - 8) / r;
-        item.z *= (WORLD_RADIUS - 8) / r;
+      if (this.gameMode === "domination") {
+        const r = Math.hypot(item.x, item.z);
+        if (r > WORLD_RADIUS - 8) {
+          item.x *= (WORLD_RADIUS - 8) / r;
+          item.z *= (WORLD_RADIUS - 8) / r;
+        }
       }
+      this._resolveSolidCollisions(item, item.type === "bear" || item.type === "bison" ? 1.0 : 0.7);
       item.y = getTerrainHeight(item.x, item.z);
     }
   }
 
   _stepRivals(dt) {
     const p = this.player;
-    for (const rival of this.rivals) {
+    for (let idx = 0; idx < this.rivals.length; idx++) {
+      const rival = this.rivals[idx];
       if (rival.slowTimer > 0) rival.slowTimer = Math.max(0, rival.slowTimer - dt);
       if (rival.attackCd > 0) rival.attackCd = Math.max(0, rival.attackCd - dt);
       if (!rival.alive) {
@@ -1432,6 +1610,18 @@ export class WolfTerritoryMechanic {
       const dx = p.x - rival.x;
       const dz = p.z - rival.z;
       const dist = Math.hypot(dx, dz);
+      const aggroR = rival.aggroRadius || 26;
+
+      if (this.gameMode === "coop" && !rival.isBoss && dist > 290 && rival.aiState === "patrol") {
+        const ang = ((idx * 90 + 45) * Math.PI) / 180;
+        rival.homeX = p.x + Math.cos(ang) * 110;
+        rival.homeZ = p.z + Math.sin(ang) * 110;
+        rival.x = rival.homeX;
+        rival.z = rival.homeZ;
+        this._resolveSolidCollisions(rival, 0.76);
+        rival.y = getTerrainHeight(rival.x, rival.z);
+        continue;
+      }
 
       if (rival.aiState === "windup") {
         rival.speed = 0;
@@ -1442,7 +1632,7 @@ export class WolfTerritoryMechanic {
           rival.attackCd = 1.8;
           if (dist < 4.5) this._damagePlayer(rival.damage, rival.name);
         }
-      } else if (dist < 24) {
+      } else if (dist <= aggroR) {
         rival.aiState = "chase";
         if (dist > 3.1) {
           const nx = dx / (dist || 1);
@@ -1476,6 +1666,7 @@ export class WolfTerritoryMechanic {
         }
       }
 
+      this._resolveSolidCollisions(rival, rival.isBoss ? 0.92 : 0.72);
       rival.y = getTerrainHeight(rival.x, rival.z);
     }
   }
@@ -1540,6 +1731,8 @@ export class WolfTerritoryMechanic {
       weatherIndex: this.weatherIndex,
       weather: WEATHER_TYPES[this.weatherIndex],
       region: getRegionName(p.x, p.z),
+      gameRules: GAME_RULES,
+      autoAttackTargetId: this._autoAttackTargetId,
       breed: this._getBreed(),
       breeds: WOLF_BREEDS,
       skillDefs: SKILL_DEFS,

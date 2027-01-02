@@ -4551,12 +4551,12 @@
                    {
                        "path":  "assets/models/creatures/wolf.glb",
                        "category":  "models/creatures",
-                       "bytes":  6517172,
+                       "bytes":  9112356,
                        "integrity":  "ok",
                        "license":  "Scenario AI Generated 3D Asset",
                        "author":  "Scenario",
-                       "source":  "asset_UUWRPbiVZevgLncjPYgnRpsG",
-                       "note":  "Rigged wolf GLB with idle, walk, run, jump animations"
+                       "source":  "asset_9gsLp3E9qWKLTxqCGtTNrwoa",
+                       "note":  "Straight-aligned rigged wolf GLB with walk, run, jump, idle animations"
                    },
                    {
                        "path":  "assets/models/creatures/deer.glb",
@@ -4567,6 +4567,16 @@
                        "author":  "Scenario",
                        "source":  "asset_QAoJXoNrmGAsPmBB481ZpNHA",
                        "note":  "Rigged stag GLB with idle, walk, run, jump animations"
+                   },
+                   {
+                       "path":  "assets/models/creatures/bear.glb",
+                       "category":  "models/creatures",
+                       "bytes":  9248828,
+                       "integrity":  "ok",
+                       "license":  "Scenario AI Generated 3D Asset",
+                       "author":  "Scenario",
+                       "source":  "asset_FZG1a2G5pZnn2jedM6dszGFt",
+                       "note":  "Rigged grizzly bear GLB with walk, run, jump, idle animations"
                    }
                ]
 }

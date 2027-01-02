@@ -145,9 +145,9 @@ export class A3GameCameraRig {
     this.lookResponse = Number(options.lookResponse ?? 14);
     this.fovResponse = Number(options.fovResponse ?? 10);
     this.yaw = Number(options.initialYaw ?? 0.35);
-    this.pitch = Number(options.initialPitch ?? 0.34);
-    this.minPitch = 0.08;
-    this.maxPitch = 0.92;
+    this.pitch = Number(options.initialPitch ?? 0.18);
+    this.minPitch = -0.06;
+    this.maxPitch = 0.88;
     this.zoomFactor = 1.0;
 
     this._position = new THREE.Vector3();
@@ -192,9 +192,9 @@ export class A3GameCameraRig {
 
     this._desiredPos.set(camX, camY, camZ);
     this._desiredLook.set(
-      targetPos.x + Math.sin(this.yaw) * 2.2,
-      targetPos.y + 1.35,
-      targetPos.z + Math.cos(this.yaw) * 2.2
+      targetPos.x + Math.sin(this.yaw) * 2.4,
+      targetPos.y + 1.62,
+      targetPos.z + Math.cos(this.yaw) * 2.4
     );
   }
 

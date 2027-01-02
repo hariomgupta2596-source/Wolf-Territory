@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WolfTerritoryMechanic } from "../src/mechanic/WolfTerritoryMechanic.js";
-import { DOMINATION_BEACONS, LANDMARKS, getTerrainHeight } from "../src/mechanic/worldData.js";
+import { DOMINATION_BEACONS, LANDMARKS, getObstaclesNear, getTerrainHeight } from "../src/mechanic/worldData.js";
 import { LocalAccountManager } from "../src/ui/LocalAccountManager.js";
 
 function createMemoryStorage() {
@@ -252,4 +252,57 @@ test("Shop lets players buy resources, platforms, gear, and skins with live stat
   const skin = m.buyOrEquipSkin("moonlight_spirit");
   assert.equal(skin.ok, true);
   assert.equal(m.getState().breed.id, "moonlight_spirit");
+});
+
+test("Auto-attack pursuit, proximity animal aggro, solid obstacle collisions, infinite Co-Op roaming & leave-to-den full heal", () => {
+  const m = new WolfTerritoryMechanic();
+  m.startGame("coop");
+
+  // 1. Uniform spawning spans far beyond a tiny cluster around (0,0)
+  const xs = m.prey.map((p) => p.x);
+  const zs = m.prey.map((p) => p.z);
+  assert.ok(Math.max(...xs) - Math.min(...xs) > 150, "Prey spawned uniformly across wide region X");
+  assert.ok(Math.max(...zs) - Math.min(...zs) > 150, "Prey spawned uniformly across wide region Z");
+
+  // 2. Auto-target & pursuit when clicking attack out of melee range (15m away)
+  const rival = m.rivals[0];
+  m.player.x = rival.x - 15;
+  m.player.z = rival.z;
+  m.player.y = getTerrainHeight(m.player.x, m.player.z);
+  const hpBefore = rival.hp;
+  assert.equal(m.triggerBite(), true);
+  assert.equal(m.getState().autoAttackTargetId, rival.id);
+  for (let i = 0; i < 40; i++) m.step(0.05, 100 + i * 50);
+  assert.ok(rival.hp < hpBefore, "Wolf moved into range and struck locked target automatically");
+
+  // 3. Proximity animal aggro (bear enters charge state when player walks within 18m)
+  const bear = m.prey.find((e) => e.type === "bear");
+  assert.ok(bear);
+  bear.aiState = "graze";
+  m.player.x = bear.x - 14;
+  m.player.z = bear.z;
+  m.step(0.05, 2500);
+  assert.equal(bear.aiState, "charge", "Entering predator aggro radius triggers immediate charge aggro");
+
+  // 4. Solid obstacles push wolf outside tree/boulder collision radius
+  const sampleObstacles = getObstaclesNear(60, 60, 80);
+  assert.ok(sampleObstacles.length > 0);
+  const tree = sampleObstacles[0];
+  m.player.x = tree.x + 0.05;
+  m.player.z = tree.z + 0.05;
+  m._resolveSolidCollisions(m.player, 0.72);
+  const distAfterPush = Math.hypot(m.player.x - tree.x, m.player.z - tree.z);
+  assert.ok(distAfterPush >= tree.radius + 0.71, "Solid obstacle prevents clipping through objects");
+
+  // 5. Infinite Co-Op roaming beyond WORLD_RADIUS (e.g., 420m out)
+  m.player.x = 420;
+  m.player.z = 10;
+  m.step(0.05, 2600);
+  assert.ok(Math.hypot(m.player.x, m.player.z) > 400, "Co-Op allows roaming past 260m in infinite world");
+
+  // 6. Leave Game rule restores Health to 100% and returns to Wolf Den
+  m.player.health = 120;
+  assert.equal(m.leaveGameToDen(), true);
+  assert.equal(m.getState().screen, "den");
+  assert.equal(m.getState().player.health, m.getState().player.maxHealth, "Leaving game restores player health to full");
 });

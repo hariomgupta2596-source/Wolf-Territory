@@ -4,10 +4,12 @@ import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import {
   DOMINATION_BEACONS,
   LANDMARKS,
+  OBSTACLE_SECTOR_SIZE,
   WORLD_RADIUS,
   canyonCenterXAt,
   distanceToCanyon,
   distanceToRiver,
+  getSectorObstacles,
   getTerrainHeight,
   riverXAt,
   seededRandom,
@@ -33,10 +35,10 @@ const HDRI_PATHS = [
 ];
 
 const WEATHER_LIGHTING = [
-  { sky: 0x355b7a, fog: 0x335269, fogDensity: 0.0021, sunColor: 0xffeed2, sunInt: 2.25, hemiSky: 0xa2cae8, hemiGround: 0x2c4228, hemiInt: 0.95 },
-  { sky: 0x563544, fog: 0x48313b, fogDensity: 0.0025, sunColor: 0xffab62, sunInt: 2.05, hemiSky: 0xf4a872, hemiGround: 0x2d241f, hemiInt: 0.9 },
-  { sky: 0x1a2636, fog: 0x1c2938, fogDensity: 0.0036, sunColor: 0xaac4de, sunInt: 1.35, hemiSky: 0x5c728a, hemiGround: 0x1a221d, hemiInt: 0.76 },
-  { sky: 0x091326, fog: 0x0b162a, fogDensity: 0.0030, sunColor: 0xa7c6f7, sunInt: 1.15, hemiSky: 0x43628e, hemiGround: 0x0f1814, hemiInt: 0.7 },
+  { sky: 0x5aa6eb, skyTop: 0x1d68c4, skyHorizon: 0xcbe8ff, sunDir: [0.45, 0.58, 0.68], fog: 0xaad2f5, fogDensity: 0.00072, sunColor: 0xfff3d6, sunInt: 2.35, hemiSky: 0xbfe2ff, hemiGround: 0x2f4d29, hemiInt: 1.05 },
+  { sky: 0xc97458, skyTop: 0x2b3a66, skyHorizon: 0xf7a76c, sunDir: [0.55, 0.25, -0.78], fog: 0xd99068, fogDensity: 0.00105, sunColor: 0xffb16e, sunInt: 2.1, hemiSky: 0xf4a872, hemiGround: 0x2d241f, hemiInt: 0.92 },
+  { sky: 0x3f5469, skyTop: 0x212f3d, skyHorizon: 0x627a92, sunDir: [0.3, 0.72, 0.52], fog: 0x4c6278, fogDensity: 0.0015, sunColor: 0xb7cfe6, sunInt: 1.45, hemiSky: 0x718aa3, hemiGround: 0x1f2822, hemiInt: 0.82 },
+  { sky: 0x0b1630, skyTop: 0x060b1a, skyHorizon: 0x1a3058, sunDir: [-0.4, 0.62, -0.66], fog: 0x11203d, fogDensity: 0.0012, sunColor: 0xb4d2ff, sunInt: 1.25, hemiSky: 0x4c6c99, hemiGround: 0x101a16, hemiInt: 0.76 },
 ];
 
 export class WorldRenderer {
@@ -51,10 +53,10 @@ export class WorldRenderer {
     this.scene.fog = new THREE.FogExp2(WEATHER_LIGHTING[0].fog, WEATHER_LIGHTING[0].fogDensity);
 
     this.camera = new THREE.PerspectiveCamera(
-      54,
+      56,
       Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
       0.15,
-      760
+      2400
     );
 
     this.feedback = new A3GameFeedback({
@@ -63,11 +65,11 @@ export class WorldRenderer {
     });
     this.cameraRig = new A3GameCameraRig(this.camera, {
       feedback: this.feedback,
-      baseFov: 54,
-      followDistance: 8.8,
-      followHeight: 3.1,
-      initialYaw: 0.48,
-      initialPitch: 0.28,
+      baseFov: 56,
+      followDistance: 8.2,
+      followHeight: 2.35,
+      initialYaw: 0.45,
+      initialPitch: 0.16,
     });
     this.cameraSensitivity = Number(options.cameraSensitivity ?? 1.0);
     this.hdWorld = options.hdWorld ?? true;
@@ -81,6 +83,13 @@ export class WorldRenderer {
     this._activePlatformId = null;
     this._windUniform = { value: 0 };
     this._lastTime = 0;
+    this._terrainSnap = { x: NaN, z: NaN };
+    this._riverSnapZ = NaN;
+    this._grassSnap = { x: NaN, z: NaN };
+    this._sectorGroups = new Map();
+    this._hdTemplates = null;
+    this._lastEntityYaws = new Map();
+    this._entityAttachPromises = [];
 
     this.gltfLoader = new GLTFLoader();
     this.rgbeLoader = new RGBELoader();
@@ -115,6 +124,23 @@ export class WorldRenderer {
     this._denStudioVisible = !!visible;
   }
 
+  async preloadOpenWorld(onProgress = () => {}) {
+    onProgress(18, "Shaping Open Sky & Horizon...");
+    this._ensureOpenWorldBuilt();
+    onProgress(46, "Streaming Forest & River Sectors...");
+    if (this.hdWorld && !this._hdApplied) {
+      await this._enableHdWorld();
+    }
+    onProgress(76, "Awakening Pack & Wildlife Models...");
+    if (this._entityAttachPromises.length) {
+      await Promise.allSettled(this._entityAttachPromises);
+    }
+    const st = this.mechanic.getState();
+    this._updateInfiniteWorld(st.player.x, st.player.z, true);
+    this.cameraRig.snapToTarget(new THREE.Vector3(st.player.x, st.player.y, st.player.z), getTerrainHeight);
+    onProgress(100, "Entering Infinite Territory!");
+  }
+
   _ensureOpenWorldBuilt() {
     if (this._openWorldBuilt || !this.canvas) return;
     this._openWorldBuilt = true;
@@ -131,10 +157,11 @@ export class WorldRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this._buildLighting();
+    this._buildSkyDome();
     this._buildTerrain();
     this._buildRiver();
     this._buildMountainSkyline();
@@ -148,9 +175,84 @@ export class WorldRenderer {
     const st = this.mechanic.getState();
     this._activeBreedId = null;
     this._syncPlayerBreedCoat(st.breed);
+    this._updateInfiniteWorld(st.player.x, st.player.z, true);
     this.cameraRig.snapToTarget(new THREE.Vector3(st.player.x, st.player.y, st.player.z), getTerrainHeight);
     this.applyWeather(st.weatherIndex, true);
     if (this.hdWorld) this._enableHdWorld();
+  }
+
+  _buildSkyDome() {
+    this._skyDomeGroup = new THREE.Group();
+    this.skyUniforms = {
+      uTopColor: { value: new THREE.Color(WEATHER_LIGHTING[0].skyTop) },
+      uHorizonColor: { value: new THREE.Color(WEATHER_LIGHTING[0].skyHorizon) },
+      uSunDir: { value: new THREE.Vector3(...WEATHER_LIGHTING[0].sunDir).normalize() },
+      uSunColor: { value: new THREE.Color(WEATHER_LIGHTING[0].sunColor) },
+      uTime: this._windUniform,
+    };
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: this.skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldDir;
+        void main() {
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uTime;
+        varying vec3 vWorldDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
+        void main() {
+          vec3 dir = normalize(vWorldDir);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.56));
+
+          // Soft endless drifting sky clouds above horizon
+          if (dir.y > 0.04) {
+            vec2 uv = dir.xz / (dir.y + 0.22) * 1.35 + vec2(uTime * 0.008, uTime * 0.004);
+            float n = vnoise(uv) * 0.6 + vnoise(uv * 2.2) * 0.28 + vnoise(uv * 4.5) * 0.12;
+            float cloudMask = smoothstep(0.54, 0.78, n) * smoothstep(0.04, 0.28, dir.y);
+            col = mix(col, mix(uHorizonColor, vec3(1.0), 0.75), cloudMask * 0.42);
+          }
+
+          // Sun / Moon atmospheric disc + warm scatter halo
+          float sunDot = max(0.0, dot(dir, normalize(uSunDir)));
+          col += uSunColor * pow(sunDot, 24.0) * 0.45;
+          col += uSunColor * smoothstep(0.9985, 0.9996, sunDot) * 1.4;
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1850, 32, 20), skyMat);
+    skyMesh.frustumCulled = false;
+    this._skyDomeGroup.add(skyMesh);
+    this.scene.add(this._skyDomeGroup);
   }
 
   _buildLighting() {
@@ -173,13 +275,34 @@ export class WorldRenderer {
   }
 
   _buildTerrain() {
-    const size = WORLD_RADIUS * 2.25;
-    const segs = 220;
+    const size = 640;
+    const segs = 176;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
-
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+    this._terrainGeo = geo;
+    this.terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 });
+    this.terrainMesh = new THREE.Mesh(geo, this.terrainMat);
+    this.terrainMesh.receiveShadow = true;
+    this.scene.add(this.terrainMesh);
+    this._updateTerrainAt(0, 0);
+  }
+
+  _updateTerrainAt(snapX, snapZ) {
+    if (!this._terrainGeo || (this._terrainSnap.x === snapX && this._terrainSnap.z === snapZ)) return;
+    this._terrainSnap.x = snapX;
+    this._terrainSnap.z = snapZ;
+
+    const geo = this._terrainGeo;
+    const pos = geo.attributes.position;
+    const colors = geo.attributes.color.array;
+    const size = 640;
+    const segs = 176;
+    const step = size / segs;
+
     const colGrass = new THREE.Color(0x284526);
     const colMeadow = new THREE.Color(0x3f6131);
     const colSand = new THREE.Color(0x6e5f4d);
@@ -189,67 +312,60 @@ export class WorldRenderer {
     const colSnow = new THREE.Color(0xeef5fb);
     const c = new THREE.Color();
 
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const y = getTerrainHeight(x, z);
-      pos.setY(i, y);
+    for (let iz = 0; iz <= segs; iz++) {
+      const z = snapZ - size * 0.5 + iz * step;
+      for (let ix = 0; ix <= segs; ix++) {
+        const i = iz * (segs + 1) + ix;
+        const x = snapX - size * 0.5 + ix * step;
+        const y = getTerrainHeight(x, z);
+        pos.setXYZ(i, x, y, z);
 
-      const riverDist = distanceToRiver(x, z);
-      const canyonDist = distanceToCanyon(x, z);
-      const slope = Math.max(
-        Math.abs(getTerrainHeight(x + 2, z) - y),
-        Math.abs(getTerrainHeight(x, z + 2) - y)
-      );
+        const riverDist = distanceToRiver(x, z);
+        const canyonDist = distanceToCanyon(x, z);
+        const slope = Math.max(
+          Math.abs(getTerrainHeight(x + 2, z) - y),
+          Math.abs(getTerrainHeight(x, z + 2) - y)
+        );
 
-      if (riverDist < 7.8) {
-        c.copy(colSand).lerp(colGrass, Math.max(0, (riverDist - 4.2) / 3.6));
-      } else if (y > 26) {
-        c.copy(colRock).lerp(colSnow, Math.min(1, (y - 26) / 11));
-      } else if (canyonDist < 34) {
-        if (canyonDist < 11) {
-          c.copy(colCanyonFloor).lerp(colSand, 0.35);
-        } else if (slope > 1.25 || y > 7.5) {
-          c.copy(colCanyon).lerp(colRock, Math.min(1, slope / 4.2));
+        if (riverDist < 7.8) {
+          c.copy(colSand).lerp(colGrass, Math.max(0, (riverDist - 4.2) / 3.6));
+        } else if (y > 21) {
+          c.copy(colRock).lerp(colSnow, Math.min(1, (y - 21) / 9));
+        } else if (canyonDist < 34) {
+          if (canyonDist < 11) {
+            c.copy(colCanyonFloor).lerp(colSand, 0.35);
+          } else if (slope > 1.25 || y > 7.5) {
+            c.copy(colCanyon).lerp(colRock, Math.min(1, slope / 4.2));
+          } else {
+            c.copy(colGrass).lerp(colCanyonFloor, 0.45);
+          }
+        } else if (slope > 1.45 || y > 13.5) {
+          c.copy(colGrass).lerp(colRock, Math.min(1, Math.max((y - 11) / 8, slope / 3.2)));
         } else {
-          c.copy(colGrass).lerp(colCanyonFloor, 0.45);
+          const patch = 0.5 + 0.5 * Math.sin(x * 0.065) * Math.cos(z * 0.058);
+          c.copy(colGrass).lerp(colMeadow, patch);
         }
-      } else if (slope > 1.55 || y > 13.5) {
-        c.copy(colGrass).lerp(colRock, Math.min(1, Math.max((y - 11) / 8, slope / 3.2)));
-      } else {
-        const patch = 0.5 + 0.5 * Math.sin(x * 0.065) * Math.cos(z * 0.058);
-        c.copy(colGrass).lerp(colMeadow, patch);
-      }
 
-      colors[i * 3] = c.r;
-      colors[i * 3 + 1] = c.g;
-      colors[i * 3 + 2] = c.b;
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
+      }
     }
 
-    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    pos.needsUpdate = true;
+    geo.attributes.color.needsUpdate = true;
     geo.computeVertexNormals();
-
-    this.terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 });
-    this.terrainMesh = new THREE.Mesh(geo, this.terrainMat);
-    this.terrainMesh.receiveShadow = true;
-    this.scene.add(this.terrainMesh);
+    geo.computeBoundingSphere();
   }
 
   _buildRiver() {
-    const length = WORLD_RADIUS * 2.18;
+    const length = 640;
     const width = 12.5;
-    const geo = new THREE.PlaneGeometry(width, length, 8, 220);
+    const segsZ = 180;
+    const geo = new THREE.PlaneGeometry(width, length, 6, segsZ);
     geo.rotateX(-Math.PI / 2);
 
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const lx = pos.getX(i);
-      const lz = pos.getZ(i);
-      pos.setX(i, riverXAt(lz) + lx);
-      pos.setY(i, -0.78);
-    }
-    geo.computeVertexNormals();
-
+    this._riverGeo = geo;
     this.riverMat = new THREE.MeshStandardMaterial({
       color: 0x2b7598,
       emissive: 0x0b2a3c,
@@ -262,48 +378,78 @@ export class WorldRenderer {
     this.riverMesh = new THREE.Mesh(geo, this.riverMat);
     this.riverMesh.receiveShadow = true;
     this.scene.add(this.riverMesh);
+    this._updateRiverAt(0);
+  }
+
+  _updateRiverAt(snapZ) {
+    if (!this._riverGeo || this._riverSnapZ === snapZ) return;
+    this._riverSnapZ = snapZ;
+    const geo = this._riverGeo;
+    const pos = geo.attributes.position;
+    const length = 640;
+    const width = 12.5;
+    const segsX = 6;
+    const segsZ = 180;
+    for (let iz = 0; iz <= segsZ; iz++) {
+      const wz = snapZ - length * 0.5 + (iz / segsZ) * length;
+      const rx = riverXAt(wz);
+      for (let ix = 0; ix <= segsX; ix++) {
+        const i = iz * (segsX + 1) + ix;
+        const lx = (ix / segsX - 0.5) * width;
+        pos.setXYZ(i, rx + lx, -0.78, wz);
+      }
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
   }
 
   _buildMountainSkyline() {
     const rng = seededRandom(9001);
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x4b535e, roughness: 0.92, flatShading: true });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xecf4fc, roughness: 0.72, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x576373, roughness: 0.9, flatShading: true });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf1f7fc, roughness: 0.7, flatShading: true });
     const canyonStoneMat = new THREE.MeshStandardMaterial({ color: 0x7c4e36, roughness: 0.9, flatShading: true });
 
-    // Distant jagged alpine mountains ringing the whole 360-degree horizon
-    for (let i = 0; i < 36; i++) {
-      const ang = (i / 36) * Math.PI * 2 + (rng() - 0.5) * 0.12;
-      const dist = WORLD_RADIUS * (0.9 + rng() * 0.22);
+    // Layered far-horizon alpine mountain range ringing the distant skyline seamlessly
+    this.horizonMountainsGroup = new THREE.Group();
+    for (let i = 0; i < 52; i++) {
+      const ang = (i / 52) * Math.PI * 2 + (rng() - 0.5) * 0.08;
+      const layer = i % 2;
+      const dist = (layer === 0 ? 460 : 540) + rng() * 75;
       const x = Math.cos(ang) * dist;
       const z = Math.sin(ang) * dist;
-      const baseY = getTerrainHeight(Math.max(-245, Math.min(245, x)), Math.max(-245, Math.min(245, z)));
-      const rad = 26 + rng() * 24;
-      const h = 44 + rng() * 48;
+      const rad = 58 + rng() * 52;
+      const h = (layer === 0 ? 38 : 62) + rng() * 44;
 
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), rockMat);
-      peak.position.set(x, baseY + h * 0.32 - 8, z);
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 9), rockMat);
+      peak.scale.set(1.35 + rng() * 0.4, 1.0, 0.95 + rng() * 0.3);
+      peak.position.set(x, h * 0.32 - 12, z);
       peak.rotation.y = rng() * Math.PI;
-      this.scene.add(peak);
+      this.horizonMountainsGroup.add(peak);
 
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.44, h * 0.42, 7), snowMat);
-      cap.position.set(x, peak.position.y + h * 0.3, z);
-      cap.rotation.y = peak.rotation.y;
-      this.scene.add(cap);
+      if (h > 58) {
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.38, h * 0.34, 9), snowMat);
+        cap.scale.copy(peak.scale);
+        cap.position.set(x, peak.position.y + h * 0.34, z);
+        cap.rotation.y = peak.rotation.y;
+        this.horizonMountainsGroup.add(cap);
+      }
     }
+    this.scene.add(this.horizonMountainsGroup);
 
-    // Dramatic Redrock Canyon cliff outcrops flanking the western gorge (properly grounded)
-    for (let i = 0; i < 28; i++) {
-      const z = -150 + (i / 27) * 300;
-      if (Math.abs(z - 14) < 18) continue; // Keep canyon entrance pass clear
+    // Scenic low Redrock Canyon outcrops flanking the western gorge
+    for (let i = 0; i < 24; i++) {
+      const z = -150 + (i / 23) * 300;
+      if (Math.abs(z - 14) < 20) continue;
       const cx = canyonCenterXAt(z);
       for (const side of [-1, 1]) {
-        const rx = cx + side * (22 + rng() * 6);
+        const rx = cx + side * (25 + rng() * 6);
         const ry = getTerrainHeight(rx, z);
-        const w = 3.2 + rng() * 3.4;
-        const h = 4.2 + rng() * 4.5;
+        const w = 2.6 + rng() * 2.4;
+        const h = 2.8 + rng() * 2.8;
         const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(w, 1), canyonStoneMat);
         cliff.scale.set(1.2, h / w, 1.3);
-        cliff.position.set(rx, ry - h * 0.28, z);
+        cliff.position.set(rx, ry - h * 0.35, z);
         cliff.rotation.set(0, rng() * Math.PI, 0);
         cliff.castShadow = true;
         cliff.receiveShadow = true;
@@ -318,77 +464,152 @@ export class WorldRenderer {
     this.scene.add(this.stylizedGroup);
     this.scene.add(this.hdGroup);
 
-    const rng = seededRandom(1337);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3322, roughness: 0.9 });
-    const leafMats = [
-      new THREE.MeshStandardMaterial({ color: 0x1d3b24, roughness: 0.86 }),
-      new THREE.MeshStandardMaterial({ color: 0x25492c, roughness: 0.86 }),
-      new THREE.MeshStandardMaterial({ color: 0x2d5836, roughness: 0.84 }),
-    ];
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x5c636a, roughness: 0.88 });
+    this._sectorAssets = {
+      trunkGeo: new THREE.CylinderGeometry(0.19, 0.36, 3.6, 7),
+      trunkMat: new THREE.MeshStandardMaterial({ color: 0x4b3322, roughness: 0.9 }),
+      leafMats: [
+        new THREE.MeshStandardMaterial({ color: 0x1d3b24, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({ color: 0x25492c, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({ color: 0x2d5836, roughness: 0.84 }),
+      ],
+      coneGeos: [
+        new THREE.ConeGeometry(1.75, 2.35, 8),
+        new THREE.ConeGeometry(1.37, 2.07, 8),
+        new THREE.ConeGeometry(0.99, 1.79, 8),
+      ],
+      rockGeo: new THREE.DodecahedronGeometry(1.0, 0),
+      rockMat: new THREE.MeshStandardMaterial({ color: 0x5c636a, roughness: 0.88 }),
+    };
+  }
 
-    // Dense alpine & valley conifers spanning the whole open world
-    for (let i = 0; i < 360; i++) {
-      const angle = rng() * Math.PI * 2;
-      const dist = 14 + Math.sqrt(rng()) * (WORLD_RADIUS - 26);
-      const x = Math.cos(angle) * dist;
-      const z = Math.sin(angle) * dist;
-      if (distanceToRiver(x, z) < 10.5) continue;
-      if (distanceToCanyon(x, z) < 20) continue;
-      if (Math.hypot(x - -18, z - 22) < 14) continue;
+  _rebuildAllSectorProps() {
+    for (const grp of this._sectorGroups.values()) {
+      this.stylizedGroup.remove(grp);
+    }
+    this._sectorGroups.clear();
+  }
 
-      const y = getTerrainHeight(x, z);
-      if (y > 24) continue; // Above snow tree-line
-      const slope = Math.max(Math.abs(getTerrainHeight(x + 2, z) - y), Math.abs(getTerrainHeight(x, z + 2) - y));
-      if (slope > 1.75) continue;
+  _createSectorGroup(sx, sz) {
+    const grp = new THREE.Group();
+    const obstacles = getSectorObstacles(sx, sz);
+    const sa = this._sectorAssets;
+    const hdList = this.hdWorld && this._hdTemplates ? this._hdTemplates : null;
 
-      const scale = 0.85 + rng() * 1.15;
-      const tree = new THREE.Group();
-      tree.position.set(x, y, z);
-
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.19 * scale, 0.36 * scale, 3.6 * scale, 7), trunkMat);
-      trunk.position.y = 1.8 * scale;
-      trunk.castShadow = true;
-      trunk.receiveShadow = true;
-      tree.add(trunk);
-
-      const lm = leafMats[i % leafMats.length];
-      for (let tier = 0; tier < 3; tier++) {
-        const cone = new THREE.Mesh(
-          new THREE.ConeGeometry((1.75 - tier * 0.38) * scale, (2.35 - tier * 0.28) * scale, 8),
-          lm
-        );
-        cone.position.y = (3.6 + tier * 1.38) * scale;
-        cone.castShadow = true;
-        cone.receiveShadow = true;
-        tree.add(cone);
+    if (hdList) {
+      const buckets = new Map();
+      const dummy = new THREE.Object3D();
+      for (const ob of obstacles) {
+        const key = ob.kind === "tree" ? `tree_${ob.variant}` : `rock_${ob.variant % 2}`;
+        const tmpl = hdList[key];
+        if (!tmpl) continue;
+        dummy.position.set(ob.x, ob.y - (ob.kind === "rock" ? 0.4 : 0.1), ob.z);
+        dummy.rotation.set(0, ob.rotY, 0);
+        const s = ob.kind === "tree" ? ob.scale : ob.scale * 1.15;
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(dummy.matrix.clone());
       }
-      this.stylizedGroup.add(tree);
+      const combined = new THREE.Matrix4();
+      for (const [key, mats] of buckets) {
+        const tmpl = hdList[key];
+        if (!tmpl || !mats.length) continue;
+        tmpl.updateMatrixWorld(true);
+        tmpl.traverse((c) => {
+          if (c.isMesh && c.geometry && c.material) {
+            const inst = new THREE.InstancedMesh(c.geometry, c.material, mats.length);
+            inst.castShadow = true;
+            inst.receiveShadow = true;
+            for (let i = 0; i < mats.length; i++) {
+              combined.multiplyMatrices(mats[i], c.matrixWorld);
+              inst.setMatrixAt(i, combined);
+            }
+            inst.instanceMatrix.needsUpdate = true;
+            grp.add(inst);
+          }
+        });
+      }
+      return grp;
     }
 
-    for (let i = 0; i < 150; i++) {
-      const angle = rng() * Math.PI * 2;
-      const dist = 10 + Math.sqrt(rng()) * (WORLD_RADIUS - 18);
-      const x = Math.cos(angle) * dist;
-      const z = Math.sin(angle) * dist;
-      if (distanceToRiver(x, z) < 5.5) continue;
+    for (const ob of obstacles) {
+      if (ob.kind === "tree") {
+        const tree = new THREE.Group();
+        tree.position.set(ob.x, ob.y, ob.z);
+        tree.scale.setScalar(ob.scale);
+        const trunk = new THREE.Mesh(sa.trunkGeo, sa.trunkMat);
+        trunk.position.y = 1.8;
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        tree.add(trunk);
+        const lm = sa.leafMats[ob.variant % sa.leafMats.length];
+        for (let t = 0; t < 3; t++) {
+          const cone = new THREE.Mesh(sa.coneGeos[t], lm);
+          cone.position.y = 3.6 + t * 1.38;
+          cone.castShadow = true;
+          cone.receiveShadow = true;
+          tree.add(cone);
+        }
+        grp.add(tree);
+      } else {
+        const rock = new THREE.Mesh(sa.rockGeo, sa.rockMat);
+        rock.position.set(ob.x, ob.y - ob.scale * 0.15, ob.z);
+        rock.scale.set(ob.scale * 1.25, ob.scale * 0.78, ob.scale * 1.05);
+        rock.rotation.set(0.15, ob.rotY, 0.12);
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        grp.add(rock);
+      }
+    }
+    return grp;
+  }
 
-      const y = getTerrainHeight(x, z);
-      const slope = Math.max(Math.abs(getTerrainHeight(x + 2, z) - y), Math.abs(getTerrainHeight(x, z + 2) - y));
-      if (slope > 1.2) continue;
-      const rx = 0.55 + rng() * 1.9;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rx, 0), rockMat);
-      rock.position.set(x, y - rx * 0.15, z);
-      rock.scale.set(1.25, 0.78, 1.05);
-      rock.rotation.set(rng() * 0.4, rng() * Math.PI, rng() * 0.3);
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-      this.scene.add(rock);
+  _updateSectorProps(px, pz) {
+    if (!this.stylizedGroup) return;
+    const csx = Math.floor(px / OBSTACLE_SECTOR_SIZE);
+    const csz = Math.floor(pz / OBSTACLE_SECTOR_SIZE);
+    const radius = 3; // 7x7 = 49 sectors (~308m coverage seamlessly!)
+    const wanted = new Set();
+
+    for (let sx = csx - radius; sx <= csx + radius; sx++) {
+      for (let sz = csz - radius; sz <= csz + radius; sz++) {
+        const k = `${sx},${sz}`;
+        wanted.add(k);
+        if (!this._sectorGroups.has(k)) {
+          const grp = this._createSectorGroup(sx, sz);
+          this._sectorGroups.set(k, grp);
+          this.stylizedGroup.add(grp);
+        }
+      }
+    }
+
+    for (const [k, grp] of this._sectorGroups) {
+      if (!wanted.has(k)) {
+        this.stylizedGroup.remove(grp);
+        this._sectorGroups.delete(k);
+      }
+    }
+  }
+
+  _updateInfiniteWorld(px, pz, force = false) {
+    const tSnapX = Math.round(px / 24) * 24;
+    const tSnapZ = Math.round(pz / 24) * 24;
+    if (force) {
+      this._terrainSnap.x = NaN;
+      this._riverSnapZ = NaN;
+      this._grassSnap.x = NaN;
+    }
+    this._updateTerrainAt(tSnapX, tSnapZ);
+    this._updateRiverAt(tSnapZ);
+    this._updateSectorProps(px, pz);
+    this._updateGrassAround(Math.round(px / 48) * 48, Math.round(pz / 48) * 48);
+    if (this.horizonMountainsGroup) {
+      this.horizonMountainsGroup.position.set(tSnapX, 0, tSnapZ);
     }
   }
 
   _buildInstancedMeadowGrass() {
-    // 6,500 wind-swaying tapered multi-blade grass tufts (sharp natural blades, 1 GPU draw call)
+    // 6,500 wind-swaying tapered multi-blade grass tufts streaming smoothly across the infinite world
     const posArr = [];
     const normArr = [];
     const idxArr = [];
@@ -445,26 +666,36 @@ export class WorldRenderer {
     };
 
     const count = 6500;
-    const mesh = new THREE.InstancedMesh(tuftGeo, grassMat, count);
-    mesh.receiveShadow = true;
+    this.grassInstancedMesh = new THREE.InstancedMesh(tuftGeo, grassMat, count);
+    this.grassInstancedMesh.receiveShadow = true;
+    this.scene.add(this.grassInstancedMesh);
+    this._updateGrassAround(0, 0);
+  }
 
+  _updateGrassAround(centerX, centerZ) {
+    if (!this.grassInstancedMesh) return;
+    if (this._grassSnap.x === centerX && this._grassSnap.z === centerZ) return;
+    this._grassSnap.x = centerX;
+    this._grassSnap.z = centerZ;
+
+    const mesh = this.grassInstancedMesh;
     const rng = seededRandom(5512);
     const dummy = new THREE.Object3D();
     const tint = new THREE.Color();
     let placed = 0;
 
-    for (let attempt = 0; attempt < 14000 && placed < count; attempt++) {
+    for (let attempt = 0; attempt < 11000 && placed < 6500; attempt++) {
       const ang = rng() * Math.PI * 2;
-      const dist = 3 + Math.sqrt(rng()) * 165;
-      const x = Math.cos(ang) * dist;
-      const z = Math.sin(ang) * dist;
+      const dist = 2 + Math.sqrt(rng()) * 155;
+      const x = centerX + Math.cos(ang) * dist;
+      const z = centerZ + Math.sin(ang) * dist;
       if (distanceToRiver(x, z) < 7.2) continue;
-      if (distanceToCanyon(x, z) < 30) continue;
+      if (distanceToCanyon(x, z) < 28) continue;
 
       const y = getTerrainHeight(x, z);
-      if (y > 12 || y < -1.5) continue;
+      if (y > 14 || y < -1.5) continue;
       const slope = Math.max(Math.abs(getTerrainHeight(x + 1.5, z) - y), Math.abs(getTerrainHeight(x, z + 1.5) - y));
-      if (slope > 0.65) continue;
+      if (slope > 0.72) continue;
 
       dummy.position.set(x, y - 0.03, z);
       dummy.rotation.y = rng() * Math.PI * 2;
@@ -480,7 +711,7 @@ export class WorldRenderer {
     mesh.count = placed;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    this.scene.add(mesh);
+    mesh.computeBoundingSphere();
   }
 
   _buildLandmarks() {
@@ -733,9 +964,11 @@ export class WorldRenderer {
       if (item.type === "deer") {
         rig = buildDeerRig();
         this._attachOptionalGlb(rig, "deer", 1.58);
+      } else if (item.type === "bear") {
+        rig = buildBearRig();
+        this._attachOptionalGlb(rig, "bear", 1.54);
       } else if (item.type === "boar") rig = buildBoarRig();
       else if (item.type === "bison") rig = buildBisonRig();
-      else if (item.type === "bear") rig = buildBearRig();
       else rig = buildHareRig();
       this.scene.add(rig.root);
       this._entityRigs.set(item.id, rig);
@@ -788,25 +1021,28 @@ export class WorldRenderer {
 
   async _attachOptionalGlb(rig, typeKey, height, tintHex = null) {
     const parentScale = rig.root.scale?.y || 1;
-    const custom = await tryLoadCustomCreatureGlb(this.gltfLoader, typeKey, height / parentScale);
-    if (!custom) return;
-    rig.body.visible = false;
-    rig.customGlbRoot = custom.customGlbRoot;
-    rig.mixer = custom.mixer;
-    rig.actions = custom.actions;
-    rig.activeActionName = custom.activeActionName;
-    rig.neckBones = custom.neckBones;
-    if (tintHex != null) {
-      rig.customGlbRoot.traverse((child) => {
-        if (child.isMesh && child.material && child.material.color) {
-          child.material.color.setHex(tintHex);
-        }
-      });
-    } else if (rig === this.denWolfRig || rig === this._entityRigs.get("player")) {
-      const currentBreed = this.mechanic.getState().breed;
-      if (currentBreed) applyWolfBreedMaterials(rig, currentBreed);
-    }
-    rig.root.add(custom.customGlbRoot);
+    const p = tryLoadCustomCreatureGlb(this.gltfLoader, typeKey, height / parentScale).then((custom) => {
+      if (!custom) return;
+      rig.body.visible = false;
+      rig.customGlbRoot = custom.customGlbRoot;
+      rig.mixer = custom.mixer;
+      rig.actions = custom.actions;
+      rig.activeActionName = custom.activeActionName;
+      rig.boneControllers = custom.boneControllers;
+      if (tintHex != null) {
+        rig.customGlbRoot.traverse((child) => {
+          if (child.isMesh && child.material && child.material.color) {
+            child.material.color.setHex(tintHex);
+          }
+        });
+      } else if (rig === this.denWolfRig || rig === this._entityRigs.get("player")) {
+        const currentBreed = this.mechanic.getState().breed;
+        if (currentBreed) applyWolfBreedMaterials(rig, currentBreed);
+      }
+      rig.root.add(custom.customGlbRoot);
+    });
+    if (this._entityAttachPromises) this._entityAttachPromises.push(p);
+    await p;
   }
 
   _addInstancedGltf(template, matrices) {
@@ -853,17 +1089,37 @@ export class WorldRenderer {
         this.terrainMat.needsUpdate = true;
       }
 
+      const templateUrls = {
+        tree_0: "assets/models/pine_tree_01/pine_tree_01_1k.gltf",
+        tree_1: "assets/models/fir_tree_01/fir_tree_01_1k.gltf",
+        tree_2: "assets/models/tree_small_02/tree_small_02_1k.gltf",
+        rock_0: "assets/models/boulder_01/boulder_01_1k.gltf",
+        rock_1: "assets/models/rock_09/rock_09_1k.gltf",
+      };
+      const loadedTemplates = {};
+      await Promise.all(
+        Object.entries(templateUrls).map(async ([k, url]) => {
+          try {
+            const g = await this.gltfLoader.loadAsync(url);
+            loadedTemplates[k] = g.scene;
+          } catch {
+            // Skip single failed template
+          }
+        })
+      );
+      if (Object.keys(loadedTemplates).length > 0) {
+        this._hdTemplates = loadedTemplates;
+        this._rebuildAllSectorProps();
+        const pst = this.mechanic.getState().player;
+        this._updateSectorProps(pst.x, pst.z);
+      }
+
       const rng = seededRandom(7741);
       const dummy = new THREE.Object3D();
       const specs = [
-        { url: "assets/models/pine_tree_01/pine_tree_01_1k.gltf", count: 75, minR: 16, maxR: 200, scale: 1.05, kind: "tree" },
-        { url: "assets/models/fir_tree_01/fir_tree_01_1k.gltf", count: 75, minR: 20, maxR: 215, scale: 1.15, kind: "tree" },
-        { url: "assets/models/tree_small_02/tree_small_02_1k.gltf", count: 55, minR: 12, maxR: 165, scale: 1.05, kind: "tree" },
-        { url: "assets/models/boulder_01/boulder_01_1k.gltf", count: 48, minR: 12, maxR: 210, scale: 1.35, kind: "rock" },
-        { url: "assets/models/rock_09/rock_09_1k.gltf", count: 44, minR: 16, maxR: 225, scale: 1.6, kind: "rock" },
-        { url: "assets/models/rock_face_01/rock_face_01_1k.gltf", count: 28, minR: 45, maxR: 185, scale: 2.35, kind: "canyonCliff" },
+        { url: "assets/models/rock_face_01/rock_face_01_1k.gltf", count: 24, minR: 45, maxR: 185, scale: 2.2, kind: "canyonCliff" },
         { url: "assets/models/shrub_01/shrub_01_1k.gltf", count: 80, minR: 8, maxR: 155, scale: 1.15, kind: "shrub" },
-        { url: "assets/models/grass_medium_01/grass_medium_01_1k.gltf", count: 220, minR: 4, maxR: 135, scale: 1.35, kind: "grass" },
+        { url: "assets/models/grass_medium_01/grass_medium_01_1k.gltf", count: 200, minR: 4, maxR: 135, scale: 1.35, kind: "grass" },
       ];
 
       for (const spec of specs) {
@@ -875,24 +1131,22 @@ export class WorldRenderer {
             if (spec.kind === "canyonCliff") {
               z = -150 + rng() * 300;
               const side = i % 2 === 0 ? -1 : 1;
-              x = canyonCenterXAt(z) + side * (16 + rng() * 8);
+              x = canyonCenterXAt(z) + side * (22 + rng() * 8);
             } else {
               const angle = rng() * Math.PI * 2;
               const dist = spec.minR + Math.sqrt(rng()) * (spec.maxR - spec.minR);
               x = Math.cos(angle) * dist;
               z = Math.sin(angle) * dist;
             }
-            if (distanceToRiver(x, z) < (spec.kind === "tree" ? 10 : 7)) continue;
-            if (spec.kind === "tree" && distanceToCanyon(x, z) < 19) continue;
+            if (distanceToRiver(x, z) < 7.5) continue;
             if (Math.hypot(x - -18, z - 22) < 12 && spec.kind !== "grass") continue;
 
             const y = getTerrainHeight(x, z);
-            if (spec.kind === "tree" && y > 24) continue;
             if ((spec.kind === "grass" || spec.kind === "shrub") && (y > 12 || distanceToCanyon(x, z) < 28)) continue;
             const slope = Math.max(Math.abs(getTerrainHeight(x + 1.5, z) - y), Math.abs(getTerrainHeight(x, z + 1.5) - y));
-            if (spec.kind !== "tree" && spec.kind !== "canyonCliff" && slope > 0.65) continue;
+            if (spec.kind !== "canyonCliff" && slope > 0.65) continue;
             if (spec.kind === "canyonCliff" && slope > 1.4) continue;
-            dummy.position.set(x, y - (spec.kind === "rock" ? 0.45 : spec.kind === "canyonCliff" ? 1.8 : 0.1), z);
+            dummy.position.set(x, y - (spec.kind === "canyonCliff" ? 1.8 : 0.1), z);
             dummy.rotation.set(0, rng() * Math.PI * 2, 0);
             dummy.scale.setScalar(spec.scale * (0.8 + rng() * 0.55));
             dummy.updateMatrix();
@@ -918,9 +1172,15 @@ export class WorldRenderer {
     if (this.hdWorld) {
       this.hdGroup.visible = true;
       if (!this._hdApplied) this._enableHdWorld();
+      this._rebuildAllSectorProps();
+      const pst = this.mechanic.getState().player;
+      this._updateSectorProps(pst.x, pst.z);
       this.applyWeather(this.mechanic.getState().weatherIndex, true);
     } else {
       this.hdGroup.visible = false;
+      this._rebuildAllSectorProps();
+      const pst = this.mechanic.getState().player;
+      this._updateSectorProps(pst.x, pst.z);
       this.scene.environment = null;
       this.terrainMat.map = null;
       this.terrainMat.normalMap = null;
@@ -940,6 +1200,12 @@ export class WorldRenderer {
     this.scene.background.setHex(cfg.sky);
     this.scene.fog.color.setHex(cfg.fog);
     this.scene.fog.density = cfg.fogDensity;
+    if (this.skyUniforms) {
+      this.skyUniforms.uTopColor.value.setHex(cfg.skyTop);
+      this.skyUniforms.uHorizonColor.value.setHex(cfg.skyHorizon);
+      this.skyUniforms.uSunDir.value.set(...cfg.sunDir).normalize();
+      this.skyUniforms.uSunColor.value.setHex(cfg.sunColor);
+    }
     this.sunLight.color.setHex(cfg.sunColor);
     this.sunLight.intensity = cfg.sunInt;
     this.hemiLight.color.setHex(cfg.hemiSky);
@@ -1090,11 +1356,16 @@ export class WorldRenderer {
       this._emitScreenText(ev.x, ev.y + 1.5, ev.z, `+${ev.xp} XP`, "xp");
     });
 
+    this.mechanic.on("animalAggro", (ev) => {
+      this._emitScreenText(ev.x, ev.y + 0.6, ev.z, `! ${ev.label}`, "hurt");
+    });
+
     this.mechanic.on("gamePaused", () => this.feedback.clear());
 
     this.mechanic.on("gameStarted", () => {
       this._ensureOpenWorldBuilt();
       const st = this.mechanic.getState();
+      this._updateInfiniteWorld(st.player.x, st.player.z, true);
       this.cameraRig.snapToTarget(new THREE.Vector3(st.player.x, st.player.y, st.player.z), getTerrainHeight);
     });
   }
@@ -1201,7 +1472,7 @@ export class WorldRenderer {
         this.denWolfRig.root.position.set(0, 0, 0);
         this.denWolfRig.root.rotation.y = this._denYaw;
         if (this.denPlatformGroup) this.denPlatformGroup.rotation.y = this._denYaw;
-        animateQuadrupedRig(this.denWolfRig, { speed: 0, time: timeSec, dt: rawDt });
+        animateQuadrupedRig(this.denWolfRig, { speed: 0, time: timeSec, dt: rawDt, isDen: true });
         this.denCamera.position.set(0, 1.15, 3.85);
         this.denCamera.lookAt(0, 0.46, 0);
         this.denRenderer.render(this.denScene, this.denCamera);
@@ -1217,6 +1488,7 @@ export class WorldRenderer {
     this.applyWeather(state.weatherIndex);
     const p = state.player;
     this.renderer.setClearColor(this.scene.background, 1);
+    this._updateInfiniteWorld(p.x, p.z);
     const cameraTarget = new THREE.Vector3(p.x, p.y, p.z);
     const speedRatio = Math.min(1, p.speed / Math.max(1, p.moveSpeed));
     const feedbackState = this.cameraRig.update(rawDt, {
@@ -1227,6 +1499,10 @@ export class WorldRenderer {
       groundYFn: getTerrainHeight,
     });
 
+    if (this._skyDomeGroup) {
+      this._skyDomeGroup.position.set(this.camera.position.x, 0, this.camera.position.z);
+    }
+
     const simDt = !state.paused ? feedbackState.simDt : 0;
     if (simDt > 0) this.mechanic.step(simDt, nowMs);
 
@@ -1235,6 +1511,16 @@ export class WorldRenderer {
     this._stepParticles(rawDt);
     this.riverMat.emissiveIntensity = 0.28 + Math.sin(timeSec * 1.8) * 0.08;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _entityLookYaw(id, curYaw) {
+    const prev = this._lastEntityYaws.get(id);
+    this._lastEntityYaws.set(id, curYaw);
+    if (prev === undefined) return 0;
+    let diff = curYaw - prev;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return THREE.MathUtils.clamp(diff * 8.5, -0.35, 0.35);
   }
 
   _syncSceneEntities(state, timeSec, dt) {
@@ -1251,6 +1537,7 @@ export class WorldRenderer {
         howlTimer: p.howlTimer,
         pouncing: p.pouncing,
         biteAnim: p.biteAnimTimer,
+        lookYaw: this._entityLookYaw("player", p.yaw),
       });
 
       this.furyRing.material.opacity = p.furyRemaining > 0 ? 0.35 + Math.sin(timeSec * 7) * 0.15 : 0;
@@ -1267,7 +1554,13 @@ export class WorldRenderer {
       if (!rig) continue;
       rig.root.position.set(mate.x, mate.y, mate.z);
       rig.root.rotation.y = mate.yaw;
-      animateQuadrupedRig(rig, { speed: mate.speed, time: timeSec + 0.4, dt });
+      animateQuadrupedRig(rig, {
+        speed: mate.speed,
+        time: timeSec + 0.4,
+        dt,
+        phase: mate.id.charCodeAt(mate.id.length - 1),
+        lookYaw: this._entityLookYaw(mate.id, mate.yaw),
+      });
     }
 
     for (const item of state.prey) {
@@ -1277,7 +1570,14 @@ export class WorldRenderer {
       if (!item.alive) continue;
       rig.root.position.set(item.x, item.y, item.z);
       rig.root.rotation.y = item.yaw;
-      animateQuadrupedRig(rig, { speed: item.speed, time: timeSec + item.x * 0.1, dt });
+      animateQuadrupedRig(rig, {
+        speed: item.speed,
+        time: timeSec,
+        dt,
+        aiState: item.aiState,
+        phase: (item.id.charCodeAt(item.id.length - 1) || 1) * 1.37,
+        lookYaw: this._entityLookYaw(item.id, item.yaw),
+      });
     }
 
     for (const rival of state.rivals) {
@@ -1287,7 +1587,14 @@ export class WorldRenderer {
       if (!rival.alive) continue;
       rig.root.position.set(rival.x, rival.y, rival.z);
       rig.root.rotation.y = rival.yaw;
-      animateQuadrupedRig(rig, { speed: rival.speed, time: timeSec + 0.7, dt });
+      animateQuadrupedRig(rig, {
+        speed: rival.speed,
+        time: timeSec + 0.7,
+        dt,
+        aiState: rival.aiState,
+        phase: (rival.id.charCodeAt(rival.id.length - 1) || 1) * 1.71,
+        lookYaw: this._entityLookYaw(rival.id, rival.yaw),
+      });
 
       const tRing = this._telegraphRings.get(rival.id);
       if (tRing) {

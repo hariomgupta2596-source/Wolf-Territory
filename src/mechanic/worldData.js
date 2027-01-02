@@ -389,36 +389,51 @@ export const LANDMARKS = [
 export const MAP_ZONES = [
   {
     id: "green_hills",
-    name: "Green Hills Valley",
+    name: "Green Hills",
     mode: "coop",
+    minLevel: 1,
     tag: "CO-OP • LVL 1+",
-    desc: "Lush pine valleys, clover meadows & Silver River crossings.",
+    desc: "Lush pine valleys, clover meadows & infinite open-sky riverbanks.",
+    themeColor: "#58b957",
     spawn: { x: -18, z: 22 },
   },
   {
     id: "redrock_canyon",
-    name: "Redrock Canyons",
+    name: "Dark Forest",
     mode: "coop",
-    tag: "CO-OP • CANYON",
-    desc: "Steep sandstone gorges, cliff passes & towering mountain overlooks.",
+    minLevel: 1,
+    tag: "CO-OP • CANYON & FOREST",
+    desc: "Redrock timber canyons, deep pine hollows & wandering wild boars.",
+    themeColor: "#a8643b",
     spawn: { x: -92, z: 16 },
   },
   {
     id: "frostpeak_ridge",
-    name: "Frostpeak Mountains",
+    name: "Wild Tundra",
     mode: "coop",
-    tag: "CO-OP • HIGHLAND",
-    desc: "Alpine timberline ridges beneath snow-capped wolf peaks.",
+    minLevel: 1,
+    tag: "CO-OP • HIGHLAND SNOW",
+    desc: "Crisp alpine ridges overlooking endless sunlit mountain horizons.",
+    themeColor: "#7ec4eb",
     spawn: { x: 88, z: -96 },
   },
   {
     id: "domination_crag",
     name: "Domination Arena",
     mode: "domination",
+    minLevel: 1,
     tag: "4v4 PVP BEACONS",
     desc: "Capture 3 Glowing Territory Beacons against Crimson Pack.",
+    themeColor: "#d95b5b",
     spawn: { x: -18, z: 22 },
   },
+];
+
+export const GAME_RULES = [
+  "Returning to the Wolf Den restores your wolf's Health cleanly to 100%.",
+  "Tapping Claw Attack locks onto the nearest foe within 30m and closes distance automatically.",
+  "Entering a predator or elite beast's aggro radius (18m–28m) draws immediate hostility.",
+  "All boulders, cliffs, trees, and sanctuaries are solid obstacles.",
 ];
 
 export const DOMINATION_BEACONS = [
@@ -437,17 +452,19 @@ export const HERB_SPOTS = [
 ];
 
 export const PREY_ARCHETYPES = [
-  { type: "hare", label: "Mountain Hare", count: 5, maxHp: 90, speed: 9.2, xp: 35, coins: 18, loot: "hare_meat", territory: 3 },
-  { type: "deer", label: "White-Tail Stag", count: 5, maxHp: 210, speed: 8.6, xp: 75, coins: 35, loot: "venison", territory: 6 },
-  { type: "boar", label: "Tusked Wild Boar", count: 3, maxHp: 320, speed: 6.4, xp: 115, coins: 55, loot: "venison", territory: 9, counterDamage: 32 },
-  { type: "bison", label: "Highland Bison", count: 2, maxHp: 560, speed: 5.8, xp: 195, coins: 95, loot: "venison", territory: 14, counterDamage: 46, isElite: true },
-  { type: "bear", label: "Grizzly Matriarch", count: 1, maxHp: 780, speed: 6.8, xp: 290, coins: 145, gems: 3, loot: "alpha_talisman", territory: 18, counterDamage: 62, isElite: true },
+  { type: "hare", label: "Mountain Hare", count: 8, maxHp: 90, speed: 9.2, xp: 35, coins: 18, loot: "hare_meat", territory: 3, aggroRadius: 0 },
+  { type: "deer", label: "White-Tail Stag", count: 8, maxHp: 210, speed: 8.6, xp: 75, coins: 35, loot: "venison", territory: 6, aggroRadius: 0 },
+  { type: "boar", label: "Tusked Wild Boar", count: 6, maxHp: 320, speed: 6.4, xp: 115, coins: 55, loot: "venison", territory: 9, counterDamage: 32, aggroRadius: 18 },
+  { type: "bison", label: "Highland Bison", count: 4, maxHp: 560, speed: 5.8, xp: 195, coins: 95, loot: "venison", territory: 14, counterDamage: 46, isElite: true, aggroRadius: 18 },
+  { type: "bear", label: "Grizzly Matriarch", count: 3, maxHp: 780, speed: 6.8, xp: 290, coins: 145, gems: 3, loot: "alpha_talisman", territory: 18, counterDamage: 62, isElite: true, aggroRadius: 20 },
 ];
 
 export const RIVAL_SPECS = [
-  { id: "rival_1", name: "Ashen Scavenger", isBoss: false, x: -56, z: -38, maxHp: 280, damage: 34, speed: 7.4, xp: 120, coins: 65, territory: 12 },
-  { id: "rival_2", name: "Ironjaw Stalker", isBoss: false, x: 46, z: 44, maxHp: 360, damage: 42, speed: 7.8, xp: 155, coins: 85, territory: 15 },
-  { id: "rival_boss", name: "Redfang Alpha", isBoss: true, x: 72, z: 62, maxHp: 820, damage: 64, speed: 8.2, xp: 340, coins: 220, gems: 5, territory: 25 },
+  { id: "rival_1", name: "Ashen Scavenger", isBoss: false, x: -72, z: -56, maxHp: 280, damage: 34, speed: 7.4, xp: 120, coins: 65, territory: 12, aggroRadius: 26 },
+  { id: "rival_2", name: "Ironjaw Stalker", isBoss: false, x: 64, z: 58, maxHp: 360, damage: 42, speed: 7.8, xp: 155, coins: 85, territory: 15, aggroRadius: 26 },
+  { id: "rival_3", name: "Frostfang Prowler", isBoss: false, x: -115, z: 88, maxHp: 380, damage: 44, speed: 7.9, xp: 165, coins: 90, territory: 16, aggroRadius: 26 },
+  { id: "rival_4", name: "Canyon Howler", isBoss: false, x: 118, z: -78, maxHp: 400, damage: 46, speed: 8.0, xp: 175, coins: 95, territory: 16, aggroRadius: 26 },
+  { id: "rival_boss", name: "Redfang Alpha", isBoss: true, x: 82, z: 74, maxHp: 820, damage: 64, speed: 8.2, xp: 340, coins: 220, gems: 5, territory: 25, aggroRadius: 32 },
 ];
 
 export const QUEST_DEFS = [
@@ -526,45 +543,110 @@ export function getTerrainHeight(x, z) {
   const riverDist = Math.abs(x - rx);
   const canyonDist = distanceToCanyon(x, z);
 
-  // Rolling valley hills + subtle fBm ridges
+  // Rolling infinite open valley hills (smoothly periodic for endless horizon travel)
   const baseHills =
-    Math.sin(x * 0.026) * Math.cos(z * 0.025) * 3.6 +
-    Math.sin((x + z) * 0.048) * 1.45 +
-    Math.cos(x * 0.088 - z * 0.072) * 0.55;
+    Math.sin(x * 0.022) * Math.cos(z * 0.021) * 3.1 +
+    Math.sin((x + z) * 0.042) * 1.15 +
+    Math.cos(x * 0.075 - z * 0.068) * 0.45;
 
-  // East canyon ridge + West Redrock Canyon gorge walls
+  // Scenic open canyon pass without ceiling-like cliffs blocking the sky
   let canyonDelta = 0;
   if (canyonDist < 38) {
-    // Canyon pass opening near z in [-5, 35] lets wolves enter freely from Green Hills
-    const passEase = Math.exp(-Math.pow((z - 14) / 22, 2));
-    const wallBump = Math.exp(-Math.pow((canyonDist - 22) / 7.2, 2)) * 18.5 * (1 - 0.72 * passEase);
-    const floorCarve = Math.exp(-Math.pow(canyonDist / 10.5, 2)) * 5.2;
+    const passEase = Math.exp(-Math.pow((z - 14) / 26, 2));
+    const wallBump = Math.exp(-Math.pow((canyonDist - 24) / 8.5, 2)) * 9.5 * (1 - 0.72 * passEase);
+    const floorCarve = Math.exp(-Math.pow(canyonDist / 10.5, 2)) * 3.6;
     canyonDelta = wallBump - floorCarve;
   }
 
-  // Towering perimeter mountain range (alpine peaks rising smoothly past 128m)
-  const distFromCenter = Math.hypot(x, z);
-  let mountainLift = 0;
-  if (distFromCenter > 128) {
-    const t = distFromCenter - 128;
-    const peakWave =
-      0.65 +
-      0.45 * Math.sin(x * 0.045 + z * 0.032) +
-      0.35 * Math.cos(x * 0.082 - z * 0.068);
-    mountainLift = Math.pow(t, 1.16) * 0.34 * Math.max(0.35, peakWave);
-  }
+  // Rolling infinite highland undulations every ~380m so the world never forms a claustrophobic wall
+  const waveBand =
+    Math.max(0, Math.sin(x * 0.0085) * Math.cos(z * 0.0085) - 0.25) * 16.5;
 
   // Secondary highland massif in North-East (Frostpeak Ridge)
   const neDist = Math.hypot(x - 115, z + 118);
-  const nePeak = neDist < 68 ? Math.pow(Math.max(0, 1 - neDist / 68), 1.6) * (22 + 8 * Math.sin(x * 0.11) * Math.cos(z * 0.1)) : 0;
+  const nePeak = neDist < 68 ? Math.pow(Math.max(0, 1 - neDist / 68), 1.6) * (15 + 5 * Math.sin(x * 0.09) * Math.cos(z * 0.08)) : 0;
 
-  const channelCut = Math.exp(-Math.pow(riverDist / 7.8, 2)) * 3.1;
-  return baseHills + canyonDelta + mountainLift + nePeak - channelCut;
+  const channelCut = Math.exp(-Math.pow(riverDist / 7.8, 2)) * 2.8;
+  return baseHills + canyonDelta + waveBand + nePeak - channelCut;
+}
+
+export const OBSTACLE_SECTOR_SIZE = 44;
+
+function sectorSeed(sx, sz) {
+  let h = (sx * 374761393 + sz * 668265263) ^ 0x5bf03635;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) % 2147483646 + 1;
+}
+
+export function getSectorObstacles(sx, sz) {
+  const rng = seededRandom(sectorSeed(sx, sz));
+  const out = [];
+  const ox = sx * OBSTACLE_SECTOR_SIZE;
+  const oz = sz * OBSTACLE_SECTOR_SIZE;
+
+  // 9 trees + 3 solid boulders per 44m infinite sector (synchronized between Renderer & Physics!)
+  for (let i = 0; i < 12; i++) {
+    const kind = i < 9 ? "tree" : "rock";
+    const x = ox + (0.08 + rng() * 0.84) * OBSTACLE_SECTOR_SIZE;
+    const z = oz + (0.08 + rng() * 0.84) * OBSTACLE_SECTOR_SIZE;
+    const scale = kind === "tree" ? 0.9 + rng() * 0.95 : 0.7 + rng() * 1.45;
+    const variant = i % 3;
+
+    if (distanceToRiver(x, z) < (kind === "tree" ? 9.5 : 6.5)) continue;
+    if (kind === "tree" && distanceToCanyon(x, z) < 19) continue;
+    if (Math.hypot(x - -18, z - 22) < 13) continue;
+    if (Math.hypot(x - -92, z - 16) < 13) continue;
+    if (Math.hypot(x - 88, z - -96) < 13) continue;
+
+    const y = getTerrainHeight(x, z);
+    if (kind === "tree" && y > 24) continue;
+    const slope = Math.max(Math.abs(getTerrainHeight(x + 2, z) - y), Math.abs(getTerrainHeight(x, z + 2) - y));
+    if (slope > (kind === "tree" ? 1.65 : 1.15)) continue;
+
+    out.push({
+      id: `${sx}_${sz}_${i}`,
+      kind,
+      variant,
+      x,
+      y,
+      z,
+      scale,
+      rotY: rng() * Math.PI * 2,
+      radius: kind === "tree" ? 0.72 * scale : 0.95 * scale,
+    });
+  }
+  return out;
+}
+
+export function getObstaclesNear(x, z, searchRadius = 18) {
+  const minSx = Math.floor((x - searchRadius) / OBSTACLE_SECTOR_SIZE);
+  const maxSx = Math.floor((x + searchRadius) / OBSTACLE_SECTOR_SIZE);
+  const minSz = Math.floor((z - searchRadius) / OBSTACLE_SECTOR_SIZE);
+  const maxSz = Math.floor((z + searchRadius) / OBSTACLE_SECTOR_SIZE);
+  const list = [];
+
+  for (let sx = minSx; sx <= maxSx; sx++) {
+    for (let sz = minSz; sz <= maxSz; sz++) {
+      for (const ob of getSectorObstacles(sx, sz)) {
+        if (Math.hypot(ob.x - x, ob.z - z) <= searchRadius + ob.radius) {
+          list.push(ob);
+        }
+      }
+    }
+  }
+
+  for (const lm of LANDMARKS) {
+    if (Math.hypot(lm.x - x, lm.z - z) <= searchRadius + 2.2) {
+      list.push({ id: lm.id, kind: "landmark", x: lm.x, y: getTerrainHeight(lm.x, lm.z), z: lm.z, radius: 1.95 });
+    }
+  }
+  return list;
 }
 
 export function getRegionName(x, z) {
   if (distanceToRiver(x, z) < 12) return "Silver Riverbank";
   if (distanceToCanyon(x, z) < 28) return "Redrock Canyon Gorge";
+  if (Math.hypot(x, z) > 260) return "Endless Frontier";
   if (Math.hypot(x, z) > 148) return "Frostpeak Mountains";
   if (x > 70 && z < -65) return "Frostpeak Ridge";
   if (x > 35 && z > 30) return "Moonlight Crag";

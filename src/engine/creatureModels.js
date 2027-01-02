@@ -230,7 +230,7 @@ export function applyWolfBreedMaterials(rig, breed) {
         if (child.material.emissive) {
           if (breed.auraColor) {
             child.material.emissive.setHex(breed.auraColor);
-            child.material.emissiveIntensity = 0.14;
+            child.material.emissiveIntensity = 0.05;
           } else {
             child.material.emissive.setHex(0x000000);
             child.material.emissiveIntensity = 0;
@@ -541,17 +541,108 @@ async function getCreatureGlbManifestSet() {
   return _manifestPromise;
 }
 
-const WOLF_NECK_FIXED_YAWS = [
-  ["bone_13", -0.25],
-  ["bone_14", -0.23],
-  ["bone_15", -0.21],
-  ["bone_16", -0.19],
-];
+const CREATURE_BONE_PROFILES = {
+  wolf: {
+    neck: ["bone_8", "bone_9", "bone_10"],
+    head: ["bone_11"],
+    tail: ["bone_38", "bone_39", "bone_40"],
+    pitchAxis: "x",
+    pitchSign: 1,
+  },
+  bear: {
+    neck: ["bone_19"],
+    head: ["bone_20"],
+    tail: ["bone_27", "bone_28"],
+    pitchAxis: "x",
+    pitchSign: 1,
+  },
+  deer: {
+    neck: ["bone_4", "bone_5", "bone_6"],
+    head: ["bone_7"],
+    tail: ["bone_45"],
+    pitchAxis: "z",
+    pitchSign: -1,
+  },
+};
 
-function applyWolfNeckFix(neckBones) {
-  if (!neckBones) return;
-  for (let i = 0; i < neckBones.length; i++) {
-    neckBones[i].bone.quaternion.copy(neckBones[i].quat);
+const _tmpDeltaQ = new THREE.Quaternion();
+const _tmpEuler = new THREE.Euler();
+
+function applyCreatureNeckAndTailMotion(rig, params) {
+  const {
+    speed = 0,
+    time = 0,
+    resting = false,
+    howlTimer = 0,
+    biteAnim = 0,
+    aiState = "idle",
+    isDen = false,
+    phase = 0,
+    lookYaw = 0,
+  } = params;
+  const ctrl = rig.boneControllers;
+  if (!ctrl) return;
+
+  let pitch = Math.sin(time * 1.9 + phase) * 0.038;
+  let yaw = 0;
+
+  if (howlTimer > 0) {
+    pitch = -0.52;
+    yaw = Math.sin(time * 3.4) * 0.08;
+  } else if (biteAnim > 0) {
+    pitch = Math.sin(biteAnim * 22) * 0.24;
+    yaw = Math.sin(biteAnim * 16) * 0.1;
+  } else if (resting) {
+    pitch = 0.22 + Math.sin(time * 1.2 + phase) * 0.03;
+    yaw = Math.sin(time * 0.55 + phase) * 0.08;
+  } else if (aiState === "graze" && speed <= 2.4) {
+    pitch = 0.26 + Math.sin(time * 2.2 + phase) * 0.075;
+    yaw = Math.sin(time * 0.9 + phase) * 0.16;
+  } else if (aiState === "chase" || aiState === "charge" || aiState === "windup") {
+    pitch = 0.1 + Math.sin(time * 8 + phase) * 0.04;
+    yaw = THREE.MathUtils.clamp(lookYaw, -0.35, 0.35);
+  } else if (speed > 0.35) {
+    const gaitFreq = speed > 6.5 ? 11.5 : 6.8;
+    pitch = Math.sin(time * gaitFreq + phase) * 0.055;
+    yaw = THREE.MathUtils.clamp(lookYaw, -0.32, 0.32) + Math.sin(time * 2.1 + phase) * 0.045;
+  } else if (isDen) {
+    // Keep straight snout aligned cleanly toward player with gentle living breath
+    pitch = Math.sin(time * 1.65) * 0.032;
+    yaw = Math.sin(time * 0.72) * 0.025;
+  } else {
+    yaw = Math.sin(time * 0.85 + phase) * 0.16 + THREE.MathUtils.clamp(lookYaw, -0.28, 0.28);
+  }
+
+  const neckCount = ctrl.neck.length;
+  const totalChain = neckCount + ctrl.head.length;
+  if (totalChain > 0) {
+    const pSign = ctrl.pitchSign;
+    for (let i = 0; i < neckCount; i++) {
+      const b = ctrl.neck[i];
+      const wPitch = (pitch * pSign) / Math.max(1.2, totalChain * 0.85);
+      const wYaw = yaw / Math.max(1.2, totalChain * 0.9);
+      if (ctrl.pitchAxis === "z") _tmpEuler.set(0, wYaw, wPitch, "YXZ");
+      else _tmpEuler.set(wPitch, wYaw, 0, "YXZ");
+      _tmpDeltaQ.setFromEuler(_tmpEuler);
+      b.quaternion.multiply(_tmpDeltaQ);
+    }
+    for (let i = 0; i < ctrl.head.length; i++) {
+      const b = ctrl.head[i];
+      const hPitch = pitch * pSign * 0.42;
+      const hYaw = yaw * 0.5;
+      if (ctrl.pitchAxis === "z") _tmpEuler.set(0, hYaw, hPitch, "YXZ");
+      else _tmpEuler.set(hPitch, hYaw, 0, "YXZ");
+      _tmpDeltaQ.setFromEuler(_tmpEuler);
+      b.quaternion.multiply(_tmpDeltaQ);
+    }
+  }
+
+  const tailWag = Math.sin(time * (speed > 0.35 ? 7.2 : 2.6) + phase) * (howlTimer > 0 ? 0.22 : 0.14);
+  for (let i = 0; i < ctrl.tail.length; i++) {
+    const tb = ctrl.tail[i];
+    _tmpEuler.set(0, tailWag * (0.45 + i * 0.22), 0, "YXZ");
+    _tmpDeltaQ.setFromEuler(_tmpEuler);
+    tb.quaternion.multiply(_tmpDeltaQ);
   }
 }
 
@@ -607,20 +698,21 @@ export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1
     wrapper.position.y -= postBox.min.y;
     markShadows(wrapper);
 
-    let neckBones = null;
-    if (key === "wolf") {
-      const yAxis = new THREE.Vector3(0, 1, 0);
-      neckBones = [];
-      for (const [bName, yaw] of WOLF_NECK_FIXED_YAWS) {
-        const b = cloned.getObjectByName(bName);
-        if (b) {
-          neckBones.push({
-            bone: b,
-            quat: new THREE.Quaternion().setFromAxisAngle(yAxis, yaw),
-          });
-        }
+    const profile = CREATURE_BONE_PROFILES[key];
+    let boneControllers = null;
+    if (profile) {
+      const neck = profile.neck.map((n) => cloned.getObjectByName(n)).filter(Boolean);
+      const head = profile.head.map((n) => cloned.getObjectByName(n)).filter(Boolean);
+      const tail = profile.tail.map((n) => cloned.getObjectByName(n)).filter(Boolean);
+      if (neck.length || head.length || tail.length) {
+        boneControllers = {
+          neck,
+          head,
+          tail,
+          pitchAxis: profile.pitchAxis,
+          pitchSign: profile.pitchSign,
+        };
       }
-      if (!neckBones.length) neckBones = null;
     }
 
     const mixer = gltf.animations && gltf.animations.length ? new THREE.AnimationMixer(cloned) : null;
@@ -634,16 +726,28 @@ export async function tryLoadCustomCreatureGlb(gltfLoader, key, targetHeight = 1
     if (initialName && actions[initialName]) {
       actions[initialName].play();
       mixer.update(0);
-      applyWolfNeckFix(neckBones);
     }
 
-    return { customGlbRoot: wrapper, mixer, actions, activeActionName: initialName, neckBones };
+    return { customGlbRoot: wrapper, mixer, actions, activeActionName: initialName, boneControllers };
   } catch {
     return null;
   }
 }
 
-export function animateQuadrupedRig(rig, { speed = 0, time = 0, dt = 0, resting = false, howlTimer = 0, pouncing = false, biteAnim = 0 }) {
+export function animateQuadrupedRig(rig, params = {}) {
+  const {
+    speed = 0,
+    time = 0,
+    dt = 0,
+    resting = false,
+    howlTimer = 0,
+    pouncing = false,
+    biteAnim = 0,
+    aiState = "idle",
+    isDen = false,
+    phase: entityPhase = 0,
+    lookYaw = 0,
+  } = params;
   if (!rig) return;
   if (rig.customGlbRoot) {
     const actions = rig.actions || {};
@@ -683,10 +787,20 @@ export function animateQuadrupedRig(rig, { speed = 0, time = 0, dt = 0, resting 
     if (rig.mixer && dt > 0) {
       rig.mixer.update(dt);
     }
-    applyWolfNeckFix(rig.neckBones);
+    applyCreatureNeckAndTailMotion(rig, {
+      speed,
+      time,
+      resting,
+      howlTimer,
+      biteAnim,
+      aiState,
+      isDen,
+      phase: entityPhase,
+      lookYaw,
+    });
 
     // Subtle procedural pose accents for howl, bite, and rest
-    const baseTilt = howlTimer > 0 ? -0.32 : biteAnim > 0 ? Math.sin(biteAnim * 22) * 0.14 : resting ? 0.1 : 0;
+    const baseTilt = howlTimer > 0 ? -0.18 : biteAnim > 0 ? Math.sin(biteAnim * 22) * 0.1 : resting ? 0.08 : 0;
     rig.customGlbRoot.rotation.x = THREE.MathUtils.lerp(rig.customGlbRoot.rotation.x, baseTilt, 0.22);
     return;
   }
@@ -696,6 +810,7 @@ export function animateQuadrupedRig(rig, { speed = 0, time = 0, dt = 0, resting 
     body.position.y = baseBodyY * 0.45;
     body.rotation.x = 0;
     headPivot.rotation.x = 0.28;
+    headPivot.rotation.y = Math.sin(time * 0.6 + entityPhase) * 0.1;
     tailPivot.rotation.y = Math.sin(time * 2.2) * 0.14;
     legs.fl.hip.rotation.x = -1.15;
     legs.fr.hip.rotation.x = -1.15;
@@ -741,12 +856,21 @@ export function animateQuadrupedRig(rig, { speed = 0, time = 0, dt = 0, resting 
 
   if (howlTimer > 0) {
     headPivot.rotation.x = -0.78;
+    headPivot.rotation.y = Math.sin(time * 3.4) * 0.1;
     tailPivot.rotation.y = Math.sin(time * 7) * 0.25;
   } else if (biteAnim > 0) {
     headPivot.rotation.x = Math.sin(biteAnim * 22) * 0.32;
+    headPivot.rotation.y = Math.sin(biteAnim * 14) * 0.12;
     tailPivot.rotation.y = Math.sin(time * 9) * 0.3;
+  } else if (aiState === "graze" && speed <= 2.4) {
+    headPivot.rotation.x = 0.28 + Math.sin(time * 2.2 + entityPhase) * 0.08;
+    headPivot.rotation.y = Math.sin(time * 0.9 + entityPhase) * 0.22;
+    tailPivot.rotation.y = Math.sin(time * 3.2 + entityPhase) * 0.2;
   } else {
-    headPivot.rotation.x = Math.sin(time * 1.7) * 0.04;
-    tailPivot.rotation.y = Math.sin(time * (speed > 0.3 ? 6 : 2.8)) * 0.22;
+    headPivot.rotation.x = Math.sin(time * 1.8 + entityPhase) * 0.055;
+    headPivot.rotation.y =
+      (isDen ? Math.sin(time * 0.7) * 0.03 : Math.sin(time * 0.95 + entityPhase) * 0.18) +
+      THREE.MathUtils.clamp(lookYaw, -0.3, 0.3);
+    tailPivot.rotation.y = Math.sin(time * (speed > 0.3 ? 6 : 2.8) + entityPhase) * 0.22;
   }
 }
